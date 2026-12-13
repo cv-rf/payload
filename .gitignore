@@ -18,3 +18,5 @@ bin/
 lib/
 *.hprof
 *.keystore
+app-release.apk
+extracted/

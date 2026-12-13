@@ -16,7 +16,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
+import android.content.Intent
 import android.webkit.MimeTypeMap
+import eu.atticllabs.payload.data.UserSettings
 import eu.atticllabs.payload.nfc.PayloadHceService
 import eu.atticllabs.payload.service.PayloadForegroundService
 import kotlinx.coroutines.CompletableDeferred
@@ -99,6 +101,7 @@ object PayloadEngine {
         isRunning = true
         readySignal = CompletableDeferred()
         appContext = context.applicationContext
+        UserSettings.init(appContext!!)
         
         nsdManager = appContext?.getSystemService(Context.NSD_SERVICE) as? NsdManager
         val wifiManager = appContext?.getSystemService(Context.WIFI_SERVICE) as? WifiManager
@@ -288,7 +291,7 @@ object PayloadEngine {
         val size = din.readLong()
 
         val isValidNonce = PayloadHceService.consumeValidNonce(nonce)
-        val accepted = if (isValidNonce) {
+        val accepted = if (isValidNonce || !UserSettings.popupsEnabled.value) {
             true
         } else {
             val promptName = if (meta == URL_SENTINEL) "Link" else meta
@@ -306,6 +309,16 @@ object PayloadEngine {
                 val url = readUrlPayload(size, din)
                 if (url.isNotBlank()) {
                     prependReceivedItem(ReceivedItem.Url(System.nanoTime(), url))
+                    if (UserSettings.directOpenLinks.value) {
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            appContext?.startActivity(intent)
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Failed to direct open link: $url", e)
+                        }
+                    }
                 }
             } else {
                 val uri = saveToDownloads(meta, size, din)
@@ -361,7 +374,11 @@ object PayloadEngine {
     }
 
     private fun prependReceivedItem(item: ReceivedItem) {
-        _receivedItems.value = (listOf(item) + _receivedItems.value).take(10)
+        _receivedItems.value = (listOf(item) + _receivedItems.value).take(20)
+    }
+
+    fun clearReceivedItems() {
+        _receivedItems.value = emptyList()
     }
 
     private fun getLocalWifiIp(context: Context): String? {

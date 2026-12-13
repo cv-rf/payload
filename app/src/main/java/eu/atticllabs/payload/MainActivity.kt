@@ -13,17 +13,18 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,11 +33,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import eu.atticllabs.payload.data.UserSettings
 import eu.atticllabs.payload.net.PayloadEngine
-import eu.atticllabs.payload.net.PeerDevice
 import eu.atticllabs.payload.net.ReceivedItem
 import eu.atticllabs.payload.nfc.NfcTapSender
 import eu.atticllabs.payload.service.PayloadForegroundService
+import eu.atticllabs.payload.ui.SettingsScreen
+import eu.atticllabs.payload.ui.theme.OneUiCardShape
 import eu.atticllabs.payload.ui.theme.PayloadTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -44,6 +47,12 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+
+enum class ScreenTab(val label: String) {
+    SHARE("Share"),
+    RECENTS("Recents"),
+    SETTINGS("Settings")
+}
 
 sealed interface UpdateResult {
     data class Available(val latestVersion: String, val downloadUrl: String) : UpdateResult
@@ -106,6 +115,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
+        UserSettings.init(this)
         handleIntent(intent)
         requestPermissions()
         startPayloadService()
@@ -127,8 +137,9 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            PayloadTheme(darkTheme = true) {
-                MainScreen(
+            val oneUiThemeEnabled by UserSettings.oneUiThemeEnabled.collectAsState()
+            PayloadTheme(darkTheme = true, oneUiTheme = oneUiThemeEnabled) {
+                MainAppScreen(
                     sharedUrl = sharedUrl.value,
                     sharedUris = sharedUris.value,
                     onClearShared = {
@@ -212,13 +223,77 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MainScreen(
+fun MainAppScreen(
     sharedUrl: String?,
     sharedUris: List<Uri>,
     onClearShared: () -> Unit,
     onSelectFiles: (List<Uri>) -> Unit
+) {
+    var selectedTab by remember { mutableStateOf(ScreenTab.SHARE) }
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            onSelectFiles(uris)
+        }
+    }
+
+    Scaffold(
+        floatingActionButton = {
+            if (selectedTab == ScreenTab.SHARE) {
+                ExtendedFloatingActionButton(
+                    onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
+                    icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
+                    text = { Text("Send files") },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            }
+        },
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+            ) {
+                NavigationBarItem(
+                    selected = selectedTab == ScreenTab.SHARE,
+                    onClick = { selectedTab = ScreenTab.SHARE },
+                    icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
+                    label = { Text("Share") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == ScreenTab.RECENTS,
+                    onClick = { selectedTab = ScreenTab.RECENTS },
+                    icon = { Icon(Icons.Default.Info, contentDescription = null) },
+                    label = { Text("Recents") }
+                )
+                NavigationBarItem(
+                    selected = selectedTab == ScreenTab.SETTINGS,
+                    onClick = { selectedTab = ScreenTab.SETTINGS },
+                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
+                    label = { Text("Settings") }
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(modifier = Modifier.padding(innerPadding)) {
+            when (selectedTab) {
+                ScreenTab.SHARE -> ShareTabScreen(
+                    sharedUrl = sharedUrl,
+                    sharedUris = sharedUris,
+                    onClearShared = onClearShared
+                )
+                ScreenTab.RECENTS -> RecentsTabScreen()
+                ScreenTab.SETTINGS -> SettingsScreen()
+            }
+        }
+    }
+}
+
+@Composable
+fun ShareTabScreen(
+    sharedUrl: String?,
+    sharedUris: List<Uri>,
+    onClearShared: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -228,16 +303,15 @@ fun MainScreen(
     val transferProgress by PayloadEngine.transferProgress.collectAsState()
     val receivedItems by PayloadEngine.receivedItems.collectAsState()
 
+    val oneUiThemeEnabled by UserSettings.oneUiThemeEnabled.collectAsState()
+    val showRecents by UserSettings.showRecents.collectAsState()
+    val showNearbyDevices by UserSettings.showNearbyDevices.collectAsState()
+    val showDeviceDetails by UserSettings.showDeviceDetails.collectAsState()
+
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateResult.Available?>(null) }
 
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        if (uris.isNotEmpty()) {
-            onSelectFiles(uris)
-        }
-    }
+    val cardShape = if (oneUiThemeEnabled) OneUiCardShape else RoundedCornerShape(16.dp)
 
     // Update Available Dialog
     availableUpdate?.let { update ->
@@ -264,72 +338,62 @@ fun MainScreen(
         )
     }
 
-    Scaffold(
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
-                icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-                text = { Text("Send files") },
-                containerColor = MaterialTheme.colorScheme.primaryContainer
-            )
-        }
-    ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        // Header Title with Check for Updates button on the right
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // Header Title with Check for Updates button on the right
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Payload",
-                    style = MaterialTheme.typography.headlineLarge
-                )
-                IconButton(
-                    onClick = {
-                        scope.launch {
-                            isCheckingUpdate = true
-                            when (val res = UpdateChecker.checkForUpdates()) {
-                                is UpdateResult.Available -> {
-                                    availableUpdate = res
-                                }
-                                is UpdateResult.UpToDate -> {
-                                    Toast.makeText(context, "You're on the latest version (v1.0)", Toast.LENGTH_SHORT).show()
-                                }
-                                is UpdateResult.Error -> {
-                                    Toast.makeText(context, "Update check failed: ${res.message}", Toast.LENGTH_SHORT).show()
-                                }
+            Text(
+                text = "Payload",
+                style = if (oneUiThemeEnabled) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium
+            )
+            IconButton(
+                onClick = {
+                    scope.launch {
+                        isCheckingUpdate = true
+                        when (val res = UpdateChecker.checkForUpdates()) {
+                            is UpdateResult.Available -> {
+                                availableUpdate = res
                             }
-                            isCheckingUpdate = false
+                            is UpdateResult.UpToDate -> {
+                                Toast.makeText(context, "You're on the latest version (v1.0)", Toast.LENGTH_SHORT).show()
+                            }
+                            is UpdateResult.Error -> {
+                                Toast.makeText(context, "Update check failed: ${res.message}", Toast.LENGTH_SHORT).show()
+                            }
                         }
-                    }
-                ) {
-                    if (isCheckingUpdate) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Check for updates",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        isCheckingUpdate = false
                     }
                 }
+            ) {
+                if (isCheckingUpdate) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Check for updates",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
             }
+        }
 
-            // Main Status Card matching old app design
+        // Main Status Card
+        if (showDeviceDetails) {
             Card(
-                shape = RoundedCornerShape(16.dp),
+                shape = cardShape,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                 ),
@@ -338,151 +402,144 @@ fun MainScreen(
                 Column {
                     ListItem(
                         headlineContent = { Text("Ready to receive") },
-                        supportingContent = { Text("NFC tap & Wi-Fi transfer ready") },
+                        supportingContent = {
+                            val visMode = UserSettings.getEffectiveVisibilityMode()
+                            Text("NFC tap & Wi-Fi transfer ready · ${visMode.label}")
+                        },
                         leadingContent = {
-                            Icon(Icons.Default.Share, contentDescription = null)
+                            Icon(Icons.Default.Share, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = Color.Gray.copy(alpha = 0.2f))
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                     ListItem(
                         headlineContent = { Text("Device name") },
                         supportingContent = { Text(PayloadEngine.deviceName) },
                         leadingContent = {
-                            Icon(Icons.Default.Phone, contentDescription = null)
+                            Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = Color.Gray.copy(alpha = 0.2f))
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                     ListItem(
                         headlineContent = { Text("Local address") },
                         supportingContent = { Text(endpoint ?: "Connecting...") },
                         leadingContent = {
-                            Spacer(modifier = Modifier.width(24.dp))
+                            Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
                 }
             }
+        }
 
-            // Shared Pending Items Banner
-            AnimatedVisibility(visible = sharedUrl != null || sharedUris.isNotEmpty()) {
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+        // Shared Pending Items Banner
+        AnimatedVisibility(visible = sharedUrl != null || sharedUris.isNotEmpty()) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                ),
+                shape = cardShape,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Ready to share:", style = MaterialTheme.typography.labelLarge)
+                        if (sharedUrl != null) {
+                            Text(sharedUrl, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (sharedUris.isNotEmpty()) {
+                            Text("${sharedUris.size} files selected", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    TextButton(onClick = onClearShared) {
+                        Text("Clear")
+                    }
+                }
+            }
+        }
+
+        // Ongoing Transfer Progress Indicator
+        transferProgress?.let { progress ->
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                ),
+                shape = cardShape,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Text(
+                        text = if (progress.isSending) "Sending ${progress.fileName}..." else "Receiving ${progress.fileName}...",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    LinearProgressIndicator(
+                        progress = { progress.fraction },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                            .padding(vertical = 8.dp)
+                    )
+                    Text(
+                        text = "${(progress.fraction * 100).toInt()}% (${progress.itemIndex}/${progress.totalItems})",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
+        }
+
+        // Received Section (Preview on Main Screen)
+        if (showRecents && receivedItems.isNotEmpty()) {
+            Text(
+                text = "Recent received items",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                receivedItems.take(3).forEach { item ->
+                    Card(
+                        shape = cardShape,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { openReceivedItem(context, item) }
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Ready to share:", style = MaterialTheme.typography.labelLarge)
-                            if (sharedUrl != null) {
-                                Text(sharedUrl, maxLines = 1, style = MaterialTheme.typography.bodySmall)
-                            }
-                            if (sharedUris.isNotEmpty()) {
-                                Text("${sharedUris.size} files selected", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                        TextButton(onClick = onClearShared) {
-                            Text("Clear")
-                        }
-                    }
-                }
-            }
-
-            // Ongoing Transfer Progress Indicator
-            transferProgress?.let { progress ->
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                            text = if (progress.isSending) "Sending ${progress.fileName}..." else "Receiving ${progress.fileName}...",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        LinearProgressIndicator(
-                            progress = { progress.fraction },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp)
-                        )
-                        Text(
-                            text = "${(progress.fraction * 100).toInt()}% (${progress.itemIndex}/${progress.totalItems})",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
-            }
-
-            // Received Section
-            if (receivedItems.isNotEmpty()) {
-                Text(
-                    text = "Received",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    receivedItems.forEach { item ->
-                        Card(
-                            shape = RoundedCornerShape(12.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    when (item) {
-                                        is ReceivedItem.Url -> {
-                                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(item.url))
-                                            context.startActivity(intent)
-                                        }
-                                        is ReceivedItem.File -> {
-                                            item.uri?.let { uri ->
-                                                val intent = Intent(Intent.ACTION_VIEW).apply {
-                                                    setDataAndType(uri, item.mimeType ?: "*/*")
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                }
-                                                context.startActivity(intent)
-                                            }
-                                        }
-                                    }
+                        ListItem(
+                            headlineContent = {
+                                when (item) {
+                                    is ReceivedItem.Url -> Text(item.url, maxLines = 1)
+                                    is ReceivedItem.File -> Text(item.fileName, maxLines = 1)
                                 }
-                        ) {
-                            ListItem(
-                                headlineContent = {
-                                    when (item) {
-                                        is ReceivedItem.Url -> Text(item.url, maxLines = 1)
-                                        is ReceivedItem.File -> Text(item.fileName, maxLines = 1)
-                                    }
-                                },
-                                supportingContent = {
-                                    when (item) {
-                                        is ReceivedItem.Url -> Text("Tap to open link")
-                                        is ReceivedItem.File -> Text("Downloads/Payload · Tap to open")
-                                    }
-                                },
-                                leadingContent = {
-                                    Icon(Icons.Default.Share, contentDescription = null)
-                                },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                            )
-                        }
+                            },
+                            supportingContent = {
+                                when (item) {
+                                    is ReceivedItem.Url -> Text("Tap to open link")
+                                    is ReceivedItem.File -> Text("Downloads/Payload · Tap to open")
+                                }
+                            },
+                            leadingContent = {
+                                Icon(
+                                    imageVector = if (item is ReceivedItem.Url) Icons.Default.Share else Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                        )
                     }
                 }
             }
+        }
 
-            // Nearby Devices Section Header
+        // Nearby Devices Section
+        if (showNearbyDevices) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -502,10 +559,9 @@ fun MainScreen(
                 }
             }
 
-            // Nearby Devices List Cards
             if (peers.isEmpty()) {
                 Card(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = cardShape,
                     colors = CardDefaults.cardColors(
                         containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                     ),
@@ -532,7 +588,7 @@ fun MainScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     peers.values.forEach { peer ->
                         Card(
-                            shape = RoundedCornerShape(12.dp),
+                            shape = cardShape,
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                             ),
@@ -554,7 +610,7 @@ fun MainScreen(
                                 headlineContent = { Text(peer.serviceName) },
                                 supportingContent = { Text(peer.subtitle) },
                                 leadingContent = {
-                                    Icon(Icons.Default.Phone, contentDescription = null)
+                                    Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                                 },
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                             )
@@ -563,5 +619,131 @@ fun MainScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+fun RecentsTabScreen() {
+    val context = LocalContext.current
+    val receivedItems by PayloadEngine.receivedItems.collectAsState()
+    val oneUiThemeEnabled by UserSettings.oneUiThemeEnabled.collectAsState()
+
+    val cardShape = if (oneUiThemeEnabled) OneUiCardShape else RoundedCornerShape(16.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "Recents",
+                    style = if (oneUiThemeEnabled) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium
+                )
+                Text(
+                    text = "All received files and web links",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (receivedItems.isNotEmpty()) {
+                TextButton(onClick = { PayloadEngine.clearReceivedItems() }) {
+                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Clear")
+                }
+            }
+        }
+
+        if (receivedItems.isEmpty()) {
+            Card(
+                shape = cardShape,
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No recent transfers yet",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                receivedItems.forEach { item ->
+                    Card(
+                        shape = cardShape,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { openReceivedItem(context, item) }
+                    ) {
+                        ListItem(
+                            headlineContent = {
+                                when (item) {
+                                    is ReceivedItem.Url -> Text(item.url, maxLines = 1)
+                                    is ReceivedItem.File -> Text(item.fileName, maxLines = 1)
+                                }
+                            },
+                            supportingContent = {
+                                when (item) {
+                                    is ReceivedItem.Url -> Text("Web Link · Tap to open")
+                                    is ReceivedItem.File -> Text("File in Downloads/Payload · Tap to open")
+                                }
+                            },
+                            leadingContent = {
+                                Icon(
+                                    imageVector = if (item is ReceivedItem.Url) Icons.Default.Share else Icons.Default.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun openReceivedItem(context: android.content.Context, item: ReceivedItem) {
+    try {
+        when (item) {
+            is ReceivedItem.Url -> {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(item.url)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(intent)
+            }
+            is ReceivedItem.File -> {
+                item.uri?.let { uri ->
+                    val intent = Intent(Intent.ACTION_VIEW).apply {
+                        setDataAndType(uri, item.mimeType ?: "*/*")
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                }
+            }
+        }
+    } catch (e: Exception) {
+        Toast.makeText(context, "Could not open item: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
     }
 }
