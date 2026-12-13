@@ -13,6 +13,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -35,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import eu.atticllabs.payload.data.UserSettings
 import eu.atticllabs.payload.net.PayloadEngine
+import eu.atticllabs.payload.net.PeerDevice
 import eu.atticllabs.payload.net.ReceivedItem
+import eu.atticllabs.payload.nfc.NfcHandshakeResult
 import eu.atticllabs.payload.nfc.NfcTapSender
 import eu.atticllabs.payload.service.PayloadForegroundService
 import eu.atticllabs.payload.ui.SettingsScreen
@@ -138,6 +142,7 @@ class MainActivity : ComponentActivity() {
     private var nfcTapSender: NfcTapSender? = null
     private var sharedUris = mutableStateOf<List<Uri>>(emptyList())
     private var sharedUrl = mutableStateOf<String?>(null)
+    private var pendingNfcHandshake = mutableStateOf<NfcHandshakeResult?>(null)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -145,6 +150,29 @@ class MainActivity : ComponentActivity() {
         val allGranted = permissions.entries.all { it.value }
         if (allGranted) {
             startPayloadService()
+        }
+    }
+
+    private val nfcFilePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            val nfcTarget = pendingNfcHandshake.value
+            if (nfcTarget != null) {
+                lifecycleScope.launch {
+                    Toast.makeText(this@MainActivity, "Sending files to ${nfcTarget.deviceName}...", Toast.LENGTH_SHORT).show()
+                    val inet = java.net.InetAddress.getByName(nfcTarget.ip)
+                    val ok = PayloadEngine.sendFiles(this@MainActivity, inet, nfcTarget.port, uris, nfcTarget.nonce)
+                    if (ok) {
+                        Toast.makeText(this@MainActivity, "Files sent successfully to ${nfcTarget.deviceName}!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Failed to send files to ${nfcTarget.deviceName}", Toast.LENGTH_SHORT).show()
+                    }
+                    pendingNfcHandshake.value = null
+                }
+            } else {
+                sharedUris.value = uris
+            }
         }
     }
 
@@ -159,16 +187,32 @@ class MainActivity : ComponentActivity() {
 
         nfcTapSender = NfcTapSender(this) { result ->
             lifecycleScope.launch {
-                Toast.makeText(this@MainActivity, "Tapped: ${result.deviceName}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@MainActivity, "NFC Tapped: ${result.deviceName}", Toast.LENGTH_SHORT).show()
                 val url = sharedUrl.value
                 val uris = sharedUris.value
 
                 if (!url.isNullOrBlank()) {
+                    Toast.makeText(this@MainActivity, "Sending link to ${result.deviceName}...", Toast.LENGTH_SHORT).show()
                     val inet = java.net.InetAddress.getByName(result.ip)
-                    PayloadEngine.sendUrl(inet, result.port, url, result.nonce)
+                    val ok = PayloadEngine.sendUrl(inet, result.port, url, result.nonce)
+                    if (ok) {
+                        Toast.makeText(this@MainActivity, "Link sent to ${result.deviceName}!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Failed to send link to ${result.deviceName}", Toast.LENGTH_SHORT).show()
+                    }
                 } else if (uris.isNotEmpty()) {
+                    Toast.makeText(this@MainActivity, "Sending files to ${result.deviceName}...", Toast.LENGTH_SHORT).show()
                     val inet = java.net.InetAddress.getByName(result.ip)
-                    PayloadEngine.sendFiles(this@MainActivity, inet, result.port, uris, result.nonce)
+                    val ok = PayloadEngine.sendFiles(this@MainActivity, inet, result.port, uris, result.nonce)
+                    if (ok) {
+                        Toast.makeText(this@MainActivity, "Files sent to ${result.deviceName}!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Failed to send files to ${result.deviceName}", Toast.LENGTH_SHORT).show()
+                    }
+                } else {
+                    Toast.makeText(this@MainActivity, "Select files to send to ${result.deviceName}", Toast.LENGTH_SHORT).show()
+                    pendingNfcHandshake.value = result
+                    nfcFilePickerLauncher.launch(arrayOf("*/*"))
                 }
             }
         }
@@ -268,11 +312,29 @@ fun MainAppScreen(
     onSelectFiles: (List<Uri>) -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(ScreenTab.SHARE) }
+    var selectedPeerForPicker by remember { mutableStateOf<PeerDevice?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) {
-            onSelectFiles(uris)
+            val peer = selectedPeerForPicker
+            if (peer != null) {
+                scope.launch {
+                    Toast.makeText(context, "Sending files to ${peer.serviceName}...", Toast.LENGTH_SHORT).show()
+                    val ok = PayloadEngine.sendFilesToPeer(context, peer, uris)
+                    if (ok) {
+                        Toast.makeText(context, "Files sent to ${peer.serviceName}!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Failed to send to ${peer.serviceName}", Toast.LENGTH_SHORT).show()
+                    }
+                    selectedPeerForPicker = null
+                }
+            } else {
+                onSelectFiles(uris)
+            }
         }
     }
 
@@ -317,7 +379,27 @@ fun MainAppScreen(
                 ScreenTab.SHARE -> ShareTabScreen(
                     sharedUrl = sharedUrl,
                     sharedUris = sharedUris,
-                    onClearShared = onClearShared
+                    onClearShared = onClearShared,
+                    onPeerClicked = { peer ->
+                        if (sharedUrl != null) {
+                            scope.launch {
+                                Toast.makeText(context, "Sending link to ${peer.serviceName}...", Toast.LENGTH_SHORT).show()
+                                val ok = PayloadEngine.sendUrlToPeer(peer, sharedUrl)
+                                if (ok) Toast.makeText(context, "Link sent to ${peer.serviceName}!", Toast.LENGTH_SHORT).show()
+                                else Toast.makeText(context, "Failed to send to ${peer.serviceName}", Toast.LENGTH_SHORT).show()
+                            }
+                        } else if (sharedUris.isNotEmpty()) {
+                            scope.launch {
+                                Toast.makeText(context, "Sending files to ${peer.serviceName}...", Toast.LENGTH_SHORT).show()
+                                val ok = PayloadEngine.sendFilesToPeer(context, peer, sharedUris)
+                                if (ok) Toast.makeText(context, "Files sent to ${peer.serviceName}!", Toast.LENGTH_SHORT).show()
+                                else Toast.makeText(context, "Failed to send to ${peer.serviceName}", Toast.LENGTH_SHORT).show()
+                            }
+                        } else {
+                            selectedPeerForPicker = peer
+                            filePickerLauncher.launch(arrayOf("*/*"))
+                        }
+                    }
                 )
                 ScreenTab.RECENTS -> RecentsTabScreen()
                 ScreenTab.SETTINGS -> SettingsScreen()
@@ -330,7 +412,8 @@ fun MainAppScreen(
 fun ShareTabScreen(
     sharedUrl: String?,
     sharedUris: List<Uri>,
-    onClearShared: () -> Unit
+    onClearShared: () -> Unit,
+    onPeerClicked: (PeerDevice) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -631,17 +714,7 @@ fun ShareTabScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable {
-                                    scope.launch {
-                                        if (sharedUrl != null) {
-                                            PayloadEngine.sendUrlToPeer(peer, sharedUrl)
-                                        } else if (sharedUris.isNotEmpty()) {
-                                            PayloadEngine.sendFilesToPeer(context, peer, sharedUris)
-                                        } else {
-                                            Toast.makeText(context, "Select a file or URL to share first!", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
+                                .clickable { onPeerClicked(peer) }
                         ) {
                             ListItem(
                                 headlineContent = { Text(peer.serviceName) },
