@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Payload</string>
+    <string name="nfc_aid_group_description">Payload NFC Handshake</string>
+</resources>

@@ -1,0 +1,20 @@
+*.iml
+.gradle
+/local.properties
+/.idea/
+.DS_Store
+/build
+/app/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Temporary & Release files
+jadx-out/
+jadx.zip
+classes*.dex
+bin/
+lib/
+*.hprof
+*.keystore
