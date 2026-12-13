@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import eu.atticllabs.payload.data.UserSettings
 import eu.atticllabs.payload.net.PayloadEngine
+import eu.atticllabs.payload.net.PeerDevice
 import eu.atticllabs.payload.net.ReceivedItem
 import eu.atticllabs.payload.nfc.NfcTapSender
 import eu.atticllabs.payload.service.PayloadForegroundService
@@ -274,13 +275,30 @@ fun MainAppScreen(
     onSelectFiles: (List<Uri>) -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(ScreenTab.SHARE) }
+    var selectedPeerForPicker by remember { mutableStateOf<PeerDevice?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val oneUiThemeEnabled by UserSettings.oneUiThemeEnabled.collectAsState()
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) {
-            onSelectFiles(uris)
+            val peer = selectedPeerForPicker
+            if (peer != null) {
+                scope.launch {
+                    Toast.makeText(context, "Sending files to ${peer.serviceName}...", Toast.LENGTH_SHORT).show()
+                    val ok = PayloadEngine.sendFilesToPeer(context, peer, uris)
+                    if (ok) {
+                        Toast.makeText(context, "Files sent to ${peer.serviceName}!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Failed to send to ${peer.serviceName}", Toast.LENGTH_SHORT).show()
+                    }
+                    selectedPeerForPicker = null
+                }
+            } else {
+                onSelectFiles(uris)
+            }
         }
     }
 
@@ -288,7 +306,10 @@ fun MainAppScreen(
         floatingActionButton = {
             if (selectedTab == ScreenTab.SHARE) {
                 ExtendedFloatingActionButton(
-                    onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
+                    onClick = {
+                        selectedPeerForPicker = null
+                        filePickerLauncher.launch(arrayOf("*/*"))
+                    },
                     icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
                     text = { Text("Send files") },
                     shape = if (oneUiThemeEnabled) OneUiPillShape else RoundedCornerShape(16.dp),
@@ -327,7 +348,11 @@ fun MainAppScreen(
                 ScreenTab.SHARE -> ShareTabScreen(
                     sharedUrl = sharedUrl,
                     sharedUris = sharedUris,
-                    onClearShared = onClearShared
+                    onClearShared = onClearShared,
+                    onPickFilesForPeer = { peer ->
+                        selectedPeerForPicker = peer
+                        filePickerLauncher.launch(arrayOf("*/*"))
+                    }
                 )
                 ScreenTab.RECENTS -> RecentsTabScreen()
                 ScreenTab.SETTINGS -> SettingsScreen()
@@ -340,7 +365,8 @@ fun MainAppScreen(
 fun ShareTabScreen(
     sharedUrl: String?,
     sharedUris: List<Uri>,
-    onClearShared: () -> Unit
+    onClearShared: () -> Unit,
+    onPickFilesForPeer: (PeerDevice) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -706,7 +732,7 @@ fun ShareTabScreen(
                                             } else if (sharedUris.isNotEmpty()) {
                                                 PayloadEngine.sendFilesToPeer(context, peer, sharedUris)
                                             } else {
-                                                Toast.makeText(context, "Select a file or URL to share first!", Toast.LENGTH_SHORT).show()
+                                                onPickFilesForPeer(peer)
                                             }
                                         }
                                     },
