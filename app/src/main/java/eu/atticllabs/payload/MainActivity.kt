@@ -13,13 +13,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -34,7 +38,54 @@ import eu.atticllabs.payload.net.ReceivedItem
 import eu.atticllabs.payload.nfc.NfcTapSender
 import eu.atticllabs.payload.service.PayloadForegroundService
 import eu.atticllabs.payload.ui.theme.PayloadTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+sealed interface UpdateResult {
+    data class Available(val latestVersion: String, val downloadUrl: String) : UpdateResult
+    object UpToDate : UpdateResult
+    data class Error(val message: String) : UpdateResult
+}
+
+object UpdateChecker {
+    private const val RELEASE_API_URL = "https://api.github.com/repos/cv-rf/payload/releases/latest"
+
+    suspend fun checkForUpdates(currentVersion: String = "1.0"): UpdateResult {
+        return withContext(Dispatchers.IO) {
+            try {
+                val url = URL(RELEASE_API_URL)
+                val conn = url.openConnection() as HttpURLConnection
+                conn.requestMethod = "GET"
+                conn.setRequestProperty("User-Agent", "Payload-Android-App")
+                conn.connectTimeout = 5000
+                conn.readTimeout = 5000
+
+                if (conn.responseCode == 200) {
+                    val jsonStr = conn.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(jsonStr)
+                    val tagName = json.optString("tag_name", "").removePrefix("v").trim()
+                    val htmlUrl = json.optString("html_url", "https://github.com/cv-rf/payload/releases")
+
+                    if (tagName.isNotEmpty() && tagName != currentVersion) {
+                        UpdateResult.Available(latestVersion = tagName, downloadUrl = htmlUrl)
+                    } else {
+                        UpdateResult.UpToDate
+                    }
+                } else if (conn.responseCode == 404) {
+                    UpdateResult.UpToDate
+                } else {
+                    UpdateResult.Error("HTTP ${conn.responseCode}")
+                }
+            } catch (e: Exception) {
+                UpdateResult.Error(e.localizedMessage ?: "Network error")
+            }
+        }
+    }
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -161,6 +212,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     sharedUrl: String?,
@@ -176,12 +228,40 @@ fun MainScreen(
     val transferProgress by PayloadEngine.transferProgress.collectAsState()
     val receivedItems by PayloadEngine.receivedItems.collectAsState()
 
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<UpdateResult.Available?>(null) }
+
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) {
             onSelectFiles(uris)
         }
+    }
+
+    // Update Available Dialog
+    availableUpdate?.let { update ->
+        AlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            title = { Text("Update Available") },
+            text = { Text("A new version (v${update.latestVersion}) of Payload is available on GitHub.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        availableUpdate = null
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+                        context.startActivity(intent)
+                    }
+                ) {
+                    Text("Download")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { availableUpdate = null }) {
+                    Text("Later")
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -202,12 +282,50 @@ fun MainScreen(
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Header Title matching the old app
-            Text(
-                text = "Payload",
-                style = MaterialTheme.typography.headlineLarge,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
+            // Header Title with Check for Updates button on the right
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Payload",
+                    style = MaterialTheme.typography.headlineLarge
+                )
+                IconButton(
+                    onClick = {
+                        scope.launch {
+                            isCheckingUpdate = true
+                            when (val res = UpdateChecker.checkForUpdates()) {
+                                is UpdateResult.Available -> {
+                                    availableUpdate = res
+                                }
+                                is UpdateResult.UpToDate -> {
+                                    Toast.makeText(context, "You're on the latest version (v1.0)", Toast.LENGTH_SHORT).show()
+                                }
+                                is UpdateResult.Error -> {
+                                    Toast.makeText(context, "Update check failed: ${res.message}", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                            isCheckingUpdate = false
+                        }
+                    }
+                ) {
+                    if (isCheckingUpdate) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Check for updates",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
 
             // Main Status Card matching old app design
             Card(
