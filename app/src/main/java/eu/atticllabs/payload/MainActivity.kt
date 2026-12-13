@@ -11,9 +11,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -29,9 +32,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import eu.atticllabs.payload.data.UserSettings
 import eu.atticllabs.payload.net.PayloadEngine
@@ -40,6 +45,7 @@ import eu.atticllabs.payload.nfc.NfcTapSender
 import eu.atticllabs.payload.service.PayloadForegroundService
 import eu.atticllabs.payload.ui.SettingsScreen
 import eu.atticllabs.payload.ui.theme.OneUiCardShape
+import eu.atticllabs.payload.ui.theme.OneUiPillShape
 import eu.atticllabs.payload.ui.theme.PayloadTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -268,6 +274,8 @@ fun MainAppScreen(
     onSelectFiles: (List<Uri>) -> Unit
 ) {
     var selectedTab by remember { mutableStateOf(ScreenTab.SHARE) }
+    val oneUiThemeEnabled by UserSettings.oneUiThemeEnabled.collectAsState()
+
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -283,13 +291,15 @@ fun MainAppScreen(
                     onClick = { filePickerLauncher.launch(arrayOf("*/*")) },
                     icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
                     text = { Text("Send files") },
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                    shape = if (oneUiThemeEnabled) OneUiPillShape else RoundedCornerShape(16.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
         },
         bottomBar = {
             NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f)
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
             ) {
                 NavigationBarItem(
                     selected = selectedTab == ScreenTab.SHARE,
@@ -379,52 +389,66 @@ fun ShareTabScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // Header Title with Check for Updates button on the right
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        // One UI Spacious Top Header
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp, bottom = 4.dp)
         ) {
-            Text(
-                text = "Payload",
-                style = if (oneUiThemeEnabled) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium
-            )
-            IconButton(
-                onClick = {
-                    scope.launch {
-                        isCheckingUpdate = true
-                        when (val res = UpdateChecker.checkForUpdates()) {
-                            is UpdateResult.Available -> {
-                                availableUpdate = res
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Payload",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = if (oneUiThemeEnabled) 34.sp else 30.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                IconButton(
+                    onClick = {
+                        scope.launch {
+                            isCheckingUpdate = true
+                            when (val res = UpdateChecker.checkForUpdates()) {
+                                is UpdateResult.Available -> {
+                                    availableUpdate = res
+                                }
+                                is UpdateResult.UpToDate -> {
+                                    Toast.makeText(context, "You're on the latest version (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
+                                }
+                                is UpdateResult.Error -> {
+                                    Toast.makeText(context, "Update check failed: ${res.message}", Toast.LENGTH_SHORT).show()
+                                }
                             }
-                            is UpdateResult.UpToDate -> {
-                                Toast.makeText(context, "You're on the latest version (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
-                            }
-                            is UpdateResult.Error -> {
-                                Toast.makeText(context, "Update check failed: ${res.message}", Toast.LENGTH_SHORT).show()
-                            }
+                            isCheckingUpdate = false
                         }
-                        isCheckingUpdate = false
+                    }
+                ) {
+                    if (isCheckingUpdate) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Check for updates",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
-            ) {
-                if (isCheckingUpdate) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Check for updates",
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                }
             }
+            Text(
+                text = "Fast local file & link transfer via Wi-Fi & NFC",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         // Main Status Card
@@ -432,37 +456,67 @@ fun ShareTabScreen(
             Card(
                 shape = cardShape,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (oneUiThemeEnabled) {
+                            Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), cardShape)
+                        } else Modifier
+                    )
             ) {
                 Column {
                     ListItem(
-                        headlineContent = { Text("Ready to receive") },
+                        headlineContent = { Text("Ready to receive", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = {
                             val visMode = UserSettings.getEffectiveVisibilityMode()
                             Text("NFC tap & Wi-Fi transfer ready · ${visMode.label}")
                         },
                         leadingContent = {
-                            Icon(Icons.Default.Share, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Share, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            }
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     ListItem(
-                        headlineContent = { Text("Device name") },
+                        headlineContent = { Text("Device name", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text(PayloadEngine.deviceName) },
                         leadingContent = {
-                            Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            }
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
+                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     ListItem(
-                        headlineContent = { Text("Local address") },
+                        headlineContent = { Text("Local address", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text(endpoint ?: "Connecting...") },
                         leadingContent = {
-                            Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            }
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
@@ -474,7 +528,7 @@ fun ShareTabScreen(
         AnimatedVisibility(visible = sharedUrl != null || sharedUris.isNotEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
                 ),
                 shape = cardShape,
                 modifier = Modifier.fillMaxWidth()
@@ -487,16 +541,16 @@ fun ShareTabScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Ready to share:", style = MaterialTheme.typography.labelLarge)
+                        Text("Ready to share:", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         if (sharedUrl != null) {
-                            Text(sharedUrl, maxLines = 1, style = MaterialTheme.typography.bodySmall)
+                            Text(sharedUrl, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                         if (sharedUris.isNotEmpty()) {
-                            Text("${sharedUris.size} files selected", style = MaterialTheme.typography.bodySmall)
+                            Text("${sharedUris.size} files selected", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                         }
                     }
                     TextButton(onClick = onClearShared) {
-                        Text("Clear")
+                        Text("Clear", color = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
             }
@@ -532,44 +586,56 @@ fun ShareTabScreen(
 
         // Received Section (Preview on Main Screen)
         if (showRecents && receivedItems.isNotEmpty()) {
-            Text(
-                text = "Recent received items",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                receivedItems.take(3).forEach { item ->
-                    Card(
-                        shape = cardShape,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { openReceivedItem(context, item) }
-                    ) {
-                        ListItem(
-                            headlineContent = {
-                                when (item) {
-                                    is ReceivedItem.Url -> Text(item.url, maxLines = 1)
-                                    is ReceivedItem.File -> Text(item.fileName, maxLines = 1)
-                                }
-                            },
-                            supportingContent = {
-                                when (item) {
-                                    is ReceivedItem.Url -> Text("Tap to open link")
-                                    is ReceivedItem.File -> Text("Downloads/Payload · Tap to open")
-                                }
-                            },
-                            leadingContent = {
-                                Icon(
-                                    imageVector = if (item is ReceivedItem.Url) Icons.Default.Share else Icons.Default.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                        )
+            Column {
+                Text(
+                    text = "RECENT TRANSFERS",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+                )
+                Card(
+                    shape = cardShape,
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        receivedItems.take(3).forEachIndexed { index, item ->
+                            ListItem(
+                                modifier = Modifier.clickable { openReceivedItem(context, item) },
+                                headlineContent = {
+                                    when (item) {
+                                        is ReceivedItem.Url -> Text(item.url, maxLines = 1)
+                                        is ReceivedItem.File -> Text(item.fileName, maxLines = 1)
+                                    }
+                                },
+                                supportingContent = {
+                                    when (item) {
+                                        is ReceivedItem.Url -> Text("Tap to open link")
+                                        is ReceivedItem.File -> Text("Downloads/Payload · Tap to open")
+                                    }
+                                },
+                                leadingContent = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (item is ReceivedItem.Url) Icons.Default.Share else Icons.Default.Info,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                },
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                            )
+                            if (index < minOf(3, receivedItems.size) - 1) {
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            }
+                        }
                     }
                 }
             }
@@ -577,80 +643,92 @@ fun ShareTabScreen(
 
         // Nearby Devices Section
         if (showNearbyDevices) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Nearby devices",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                if (peers.isNotEmpty()) {
-                    Text(
-                        text = "${peers.size} found",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.Gray
-                    )
-                }
-            }
-
-            if (peers.isEmpty()) {
-                Card(
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 6.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                    Text(
+                        text = "NEARBY DEVICES",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    if (peers.isNotEmpty()) {
                         Text(
-                            text = "Searching for devices via Wi-Fi and Bluetooth...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.Gray
+                            text = "${peers.size} found",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    peers.values.forEach { peer ->
-                        Card(
-                            shape = cardShape,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    scope.launch {
-                                        if (sharedUrl != null) {
-                                            PayloadEngine.sendUrlToPeer(peer, sharedUrl)
-                                        } else if (sharedUris.isNotEmpty()) {
-                                            PayloadEngine.sendFilesToPeer(context, peer, sharedUris)
-                                        } else {
-                                            Toast.makeText(context, "Select a file or URL to share first!", Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
+
+                if (peers.isEmpty()) {
+                    Card(
+                        shape = cardShape,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            ListItem(
-                                headlineContent = { Text(peer.serviceName) },
-                                supportingContent = { Text(peer.subtitle) },
-                                leadingContent = {
-                                    Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
                             )
+                            Text(
+                                text = "Searching for devices via Wi-Fi and Bluetooth...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                } else {
+                    Card(
+                        shape = cardShape,
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            peers.values.forEachIndexed { index, peer ->
+                                ListItem(
+                                    modifier = Modifier.clickable {
+                                        scope.launch {
+                                            if (sharedUrl != null) {
+                                                PayloadEngine.sendUrlToPeer(peer, sharedUrl)
+                                            } else if (sharedUris.isNotEmpty()) {
+                                                PayloadEngine.sendFilesToPeer(context, peer, sharedUris)
+                                            } else {
+                                                Toast.makeText(context, "Select a file or URL to share first!", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    headlineContent = { Text(peer.serviceName, style = MaterialTheme.typography.titleMedium) },
+                                    supportingContent = { Text(peer.subtitle) },
+                                    leadingContent = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(38.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                        }
+                                    },
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                                )
+                                if (index < peers.size - 1) {
+                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                }
+                            }
                         }
                     }
                 }
@@ -671,46 +749,57 @@ fun RecentsTabScreen() {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp, bottom = 4.dp)
         ) {
-            Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = "Recents",
-                    style = if (oneUiThemeEnabled) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = if (oneUiThemeEnabled) 34.sp else 30.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground
                 )
-                Text(
-                    text = "All received files and web links",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (receivedItems.isNotEmpty()) {
-                TextButton(onClick = { PayloadEngine.clearReceivedItems() }) {
-                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Clear")
+                if (receivedItems.isNotEmpty()) {
+                    TextButton(
+                        onClick = { PayloadEngine.clearReceivedItems() },
+                        shape = if (oneUiThemeEnabled) OneUiPillShape else RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Clear")
+                    }
                 }
             }
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "All received files and web links",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         if (receivedItems.isEmpty()) {
             Card(
                 shape = cardShape,
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(32.dp),
+                        .padding(36.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -721,18 +810,15 @@ fun RecentsTabScreen() {
                 }
             }
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                receivedItems.forEach { item ->
-                    Card(
-                        shape = cardShape,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { openReceivedItem(context, item) }
-                    ) {
+            Card(
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    receivedItems.forEachIndexed { index, item ->
                         ListItem(
+                            modifier = Modifier.clickable { openReceivedItem(context, item) },
                             headlineContent = {
                                 when (item) {
                                     is ReceivedItem.Url -> Text(item.url, maxLines = 1)
@@ -746,14 +832,26 @@ fun RecentsTabScreen() {
                                 }
                             },
                             leadingContent = {
-                                Icon(
-                                    imageVector = if (item is ReceivedItem.Url) Icons.Default.Share else Icons.Default.Info,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = if (item is ReceivedItem.Url) Icons.Default.Share else Icons.Default.Info,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             },
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                         )
+                        if (index < receivedItems.size - 1) {
+                            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        }
                     }
                 }
             }

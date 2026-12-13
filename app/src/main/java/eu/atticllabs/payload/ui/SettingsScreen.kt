@@ -1,8 +1,11 @@
 package eu.atticllabs.payload.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -16,11 +19,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import eu.atticllabs.payload.data.UserSettings
 import eu.atticllabs.payload.data.VisibilityMode
 import eu.atticllabs.payload.ui.theme.OneUiCardShape
+import eu.atticllabs.payload.ui.theme.OneUiPillShape
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,52 +50,67 @@ fun SettingsScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // Top Header
-        Column(modifier = Modifier.padding(bottom = 4.dp)) {
+        // One UI Spacious Expanded Top Header
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 16.dp, bottom = 8.dp)
+        ) {
             Text(
                 text = "Settings",
-                style = if (oneUiThemeEnabled) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontSize = if (oneUiThemeEnabled) 34.sp else 30.sp
+                ),
+                color = MaterialTheme.colorScheme.onBackground
             )
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Customize transfer popups, visibility, themes, and screen options",
+                text = "Preferences, visibility & layout customization",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        // 1. Transfer & Link Settings
-        SettingsGroupCard(
-            title = "Transfers & Links",
-            shape = cardShape
+        // Section 1: Transfers & Links
+        OneUiSettingsSection(
+            categoryTitle = "TRANSFERS & LINKS",
+            shape = cardShape,
+            isOneUi = oneUiThemeEnabled
         ) {
-            SettingsSwitchRow(
+            OneUiSwitchRow(
                 icon = Icons.Default.Notifications,
                 title = "Enable Transfer Popups",
-                subtitle = "Show pop-up prompt on incoming transfers",
+                subtitle = "Show prompt dialog on incoming files/links",
                 checked = popupsEnabled,
-                onCheckedChange = { UserSettings.setPopupsEnabled(it) }
+                onCheckedChange = { UserSettings.setPopupsEnabled(it) },
+                isOneUi = oneUiThemeEnabled
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            SettingsSwitchRow(
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+            OneUiSwitchRow(
                 icon = Icons.Default.Share,
                 title = "Directly Open Received Links",
                 subtitle = "Automatically open incoming URLs in browser",
                 checked = directOpenLinks,
-                onCheckedChange = { UserSettings.setDirectOpenLinks(it) }
+                onCheckedChange = { UserSettings.setDirectOpenLinks(it) },
+                isOneUi = oneUiThemeEnabled
             )
         }
 
-        // 2. Visibility / Allow From Settings
-        SettingsGroupCard(
-            title = "Allow From (Device Visibility)",
-            shape = cardShape
+        // Section 2: Visibility / Allow From
+        OneUiSettingsSection(
+            categoryTitle = "ALLOW FROM (DEVICE VISIBILITY)",
+            shape = cardShape,
+            isOneUi = oneUiThemeEnabled
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(20.dp)) {
                 Text(
-                    text = "Who can discover and send files to your device:",
+                    text = "Who can discover and share files with your device:",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 12.dp)
@@ -107,7 +129,8 @@ fun SettingsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = mode.label,
-                                style = MaterialTheme.typography.titleMedium
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = mode.description,
@@ -123,11 +146,11 @@ fun SettingsScreen(
                 }
 
                 HorizontalDivider(
-                    modifier = Modifier.padding(vertical = 12.dp),
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
+                    modifier = Modifier.padding(vertical = 14.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 )
 
-                // 10-Minute Temporary Everyone Toggle
+                // 10-Minute Temporary Everyone Mode
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -147,8 +170,9 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.titleSmall
                             )
                         }
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = if (isTempActive) "Active! Temporarily visible to Everyone" else "Temporarily open visibility to Everyone",
+                            text = if (isTempActive) "Active! Visible to Everyone for 10 min" else "Temporarily open visibility to Everyone",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (isTempActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -156,8 +180,10 @@ fun SettingsScreen(
 
                     Button(
                         onClick = { UserSettings.enableTemporaryVisibilityFor10Min() },
+                        shape = if (oneUiThemeEnabled) OneUiPillShape else RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (isTempActive) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.primary
+                            containerColor = if (isTempActive) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.primary,
+                            contentColor = if (isTempActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary
                         )
                     ) {
                         Text(if (isTempActive) "Renew 10m" else "Enable")
@@ -166,71 +192,94 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Theme & Appearance
-        SettingsGroupCard(
-            title = "Appearance & Style",
-            shape = cardShape
+        // Section 3: Theme & Appearance
+        OneUiSettingsSection(
+            categoryTitle = "THEME & STYLING",
+            shape = cardShape,
+            isOneUi = oneUiThemeEnabled
         ) {
-            SettingsSwitchRow(
+            OneUiSwitchRow(
                 icon = Icons.Default.Create,
-                title = "One UI Theme",
-                subtitle = "Apply Samsung One UI rounder squircle theme style",
+                title = "Samsung One UI Theme",
+                subtitle = "Apply authentic Samsung One UI squircle card design",
                 checked = oneUiThemeEnabled,
-                onCheckedChange = { UserSettings.setOneUiThemeEnabled(it) }
+                onCheckedChange = { UserSettings.setOneUiThemeEnabled(it) },
+                isOneUi = oneUiThemeEnabled
             )
         }
 
-        // 4. Show / Hide Options
-        SettingsGroupCard(
-            title = "Main Screen Display Sections",
-            shape = cardShape
+        // Section 4: Display Sections
+        OneUiSettingsSection(
+            categoryTitle = "MAIN SCREEN SECTIONS",
+            shape = cardShape,
+            isOneUi = oneUiThemeEnabled
         ) {
-            SettingsSwitchRow(
+            OneUiSwitchRow(
                 icon = Icons.Default.Info,
-                title = "Show Device Info & Status Card",
-                subtitle = "Display device name and local IP address",
+                title = "Show Device Details",
+                subtitle = "Display status card with device name & local IP",
                 checked = showDeviceDetails,
-                onCheckedChange = { UserSettings.setShowDeviceDetails(it) }
+                onCheckedChange = { UserSettings.setShowDeviceDetails(it) },
+                isOneUi = oneUiThemeEnabled
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            SettingsSwitchRow(
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+            OneUiSwitchRow(
                 icon = Icons.Default.Share,
                 title = "Show Nearby Devices",
-                subtitle = "Display nearby Wi-Fi & Bluetooth devices list",
+                subtitle = "Display list of nearby Wi-Fi & Bluetooth devices",
                 checked = showNearbyDevices,
-                onCheckedChange = { UserSettings.setShowNearbyDevices(it) }
+                onCheckedChange = { UserSettings.setShowNearbyDevices(it) },
+                isOneUi = oneUiThemeEnabled
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            SettingsSwitchRow(
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 20.dp),
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            )
+            OneUiSwitchRow(
                 icon = Icons.Default.Lock,
-                title = "Show Recent Transfers",
-                subtitle = "Display received files & links list on main screen",
+                title = "Show Recent Received Items",
+                subtitle = "Display recent transfers section on main screen",
                 checked = showRecents,
-                onCheckedChange = { UserSettings.setShowRecents(it) }
+                onCheckedChange = { UserSettings.setShowRecents(it) },
+                isOneUi = oneUiThemeEnabled
             )
         }
     }
 }
 
 @Composable
-private fun SettingsGroupCard(
-    title: String,
+private fun OneUiSettingsSection(
+    categoryTitle: String,
     shape: RoundedCornerShape,
+    isOneUi: Boolean,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Column {
         Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
+            text = categoryTitle,
+            style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 6.dp, bottom = 8.dp)
+            modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
         )
         Card(
             shape = shape,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
             ),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(
+                    if (isOneUi) {
+                        Modifier.border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                            shape = shape
+                        )
+                    } else Modifier
+                )
         ) {
             Column(content = content)
         }
@@ -238,36 +287,47 @@ private fun SettingsGroupCard(
 }
 
 @Composable
-private fun SettingsSwitchRow(
+private fun OneUiSwitchRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    isOneUi: Boolean
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(16.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp)
-            )
+            // Circular Icon Badge for One UI
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
             Column {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = subtitle,

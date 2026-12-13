@@ -2,6 +2,7 @@ package eu.atticllabs.payload.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -14,32 +15,41 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 val OneUiCardShape = RoundedCornerShape(26.dp)
-val OneUiButtonShape = RoundedCornerShape(50)
+val OneUiPillShape = RoundedCornerShape(50)
+val OneUiBadgeShape = CircleShape
 
 private val OneUiDarkColorScheme = darkColorScheme(
-    primary = OneUiBlue,
+    primary = OneUiBlueDark,
     onPrimary = Color.White,
-    primaryContainer = OneUiBlueSecondary,
-    secondary = OneUiBlueSecondary,
+    primaryContainer = Color(0xFF1B2E4B),
+    onPrimaryContainer = Color(0xFFCBE3FF),
+    secondary = OneUiBlue,
+    onSecondary = Color.White,
     background = OneUiDarkBackground,
-    surface = OneUiDarkSurface,
-    surfaceVariant = OneUiDarkCard,
-    onBackground = Color(0xFFF0F3F8),
-    onSurface = Color(0xFFF0F3F8),
-    onSurfaceVariant = Color(0xFFC4CBD8)
+    onBackground = OneUiDarkTextPrimary,
+    surface = OneUiDarkBackground,
+    onSurface = OneUiDarkTextPrimary,
+    surfaceVariant = OneUiDarkSurface,
+    onSurfaceVariant = OneUiDarkTextSecondary,
+    outline = OneUiDarkCardBorder,
+    outlineVariant = Color(0xFF1F232D)
 )
 
 private val OneUiLightColorScheme = lightColorScheme(
     primary = OneUiBlue,
     onPrimary = Color.White,
     primaryContainer = Color(0xFFE5F1FF),
-    secondary = OneUiBlueSecondary,
+    onPrimaryContainer = Color(0xFF003875),
+    secondary = OneUiBlueDark,
+    onSecondary = Color.White,
     background = OneUiLightBackground,
-    surface = OneUiLightSurface,
-    surfaceVariant = Color(0xFFEAF0F8),
-    onBackground = Color(0xFF161A22),
-    onSurface = Color(0xFF161A22),
-    onSurfaceVariant = Color(0xFF5A6474)
+    onBackground = OneUiLightTextPrimary,
+    surface = OneUiLightBackground,
+    onSurface = OneUiLightTextPrimary,
+    surfaceVariant = OneUiLightSurface,
+    onSurfaceVariant = OneUiLightTextSecondary,
+    outline = OneUiLightCardBorder,
+    outlineVariant = Color(0xFFE8EBF2)
 )
 
 private val DarkColorScheme = darkColorScheme(
