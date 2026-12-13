@@ -53,12 +53,13 @@ sealed interface UpdateResult {
 
 object UpdateChecker {
     private const val RELEASE_API_URL = "https://api.github.com/repos/cv-rf/payload/releases/latest"
+    private const val TAGS_API_URL = "https://api.github.com/repos/cv-rf/payload/tags"
 
-    suspend fun checkForUpdates(currentVersion: String = "1.0"): UpdateResult {
+    suspend fun checkForUpdates(currentVersion: String = BuildConfig.VERSION_NAME): UpdateResult {
         return withContext(Dispatchers.IO) {
             try {
-                val url = URL(RELEASE_API_URL)
-                val conn = url.openConnection() as HttpURLConnection
+                val releaseUrl = URL(RELEASE_API_URL)
+                val conn = releaseUrl.openConnection() as HttpURLConnection
                 conn.requestMethod = "GET"
                 conn.setRequestProperty("User-Agent", "Payload-Android-App")
                 conn.connectTimeout = 5000
@@ -70,20 +71,55 @@ object UpdateChecker {
                     val tagName = json.optString("tag_name", "").removePrefix("v").trim()
                     val htmlUrl = json.optString("html_url", "https://github.com/cv-rf/payload/releases")
 
-                    if (tagName.isNotEmpty() && tagName != currentVersion) {
-                        UpdateResult.Available(latestVersion = tagName, downloadUrl = htmlUrl)
+                    if (isNewerVersion(tagName, currentVersion)) {
+                        return@withContext UpdateResult.Available(latestVersion = tagName, downloadUrl = htmlUrl)
                     } else {
-                        UpdateResult.UpToDate
+                        return@withContext UpdateResult.UpToDate
                     }
-                } else if (conn.responseCode == 404) {
-                    UpdateResult.UpToDate
-                } else {
-                    UpdateResult.Error("HTTP ${conn.responseCode}")
                 }
+
+                val tagsUrl = URL(TAGS_API_URL)
+                val tagsConn = tagsUrl.openConnection() as HttpURLConnection
+                tagsConn.requestMethod = "GET"
+                tagsConn.setRequestProperty("User-Agent", "Payload-Android-App")
+                tagsConn.connectTimeout = 5000
+                tagsConn.readTimeout = 5000
+
+                if (tagsConn.responseCode == 200) {
+                    val jsonStr = tagsConn.inputStream.bufferedReader().use { it.readText() }
+                    val tagsArray = org.json.JSONArray(jsonStr)
+                    if (tagsArray.length() > 0) {
+                        val firstTag = tagsArray.getJSONObject(0)
+                        val tagName = firstTag.optString("name", "").removePrefix("v").trim()
+                        if (isNewerVersion(tagName, currentVersion)) {
+                            return@withContext UpdateResult.Available(
+                                latestVersion = tagName,
+                                downloadUrl = "https://github.com/cv-rf/payload/releases"
+                            )
+                        }
+                    }
+                }
+
+                UpdateResult.UpToDate
             } catch (e: Exception) {
                 UpdateResult.Error(e.localizedMessage ?: "Network error")
             }
         }
+    }
+
+    private fun isNewerVersion(remoteVersion: String, currentVersion: String): Boolean {
+        if (remoteVersion.isEmpty()) return false
+        val remoteParts = remoteVersion.split(".").mapNotNull { it.toIntOrNull() }
+        val currentParts = currentVersion.split(".").mapNotNull { it.toIntOrNull() }
+
+        val maxLength = maxOf(remoteParts.size, currentParts.size)
+        for (i in 0 until maxLength) {
+            val remote = remoteParts.getOrElse(i) { 0 }
+            val current = currentParts.getOrElse(i) { 0 }
+            if (remote > current) return true
+            if (remote < current) return false
+        }
+        return false
     }
 }
 
@@ -301,7 +337,7 @@ fun MainScreen(
                                     availableUpdate = res
                                 }
                                 is UpdateResult.UpToDate -> {
-                                    Toast.makeText(context, "You're on the latest version (v1.0)", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "You're on the latest version (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
                                 }
                                 is UpdateResult.Error -> {
                                     Toast.makeText(context, "Update check failed: ${res.message}", Toast.LENGTH_SHORT).show()
