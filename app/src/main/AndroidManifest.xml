@@ -42,12 +42,18 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.Payload">
+        android:theme="@style/OneUITheme">
+
+        <!-- Enables One UI device color palette & SESL theming -->
+        <meta-data
+            android:name="theming-meta"
+            android:value="meta_998_sesl_app" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
-            android:theme="@style/Theme.Payload"
+            android:theme="@style/OneUITheme"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

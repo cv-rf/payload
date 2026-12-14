@@ -1,58 +1,89 @@
 package eu.atticllabs.payload
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.Menu
+import android.view.MenuItem
+import android.view.View
+import android.view.ViewGroup
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomnavigation.BottomNavigationView
+import dev.oneuiproject.oneui.R as OneUiIconR
+import dev.oneuiproject.oneui.compose.R as OneUiComposeR
+import dev.oneuiproject.oneui.compose.components.OneUiAlertDialog
+import dev.oneuiproject.oneui.compose.components.OneUiBlurRevealText
+import dev.oneuiproject.oneui.compose.components.OneUiCard
+import dev.oneuiproject.oneui.compose.components.OneUiCircularProgress
+import dev.oneuiproject.oneui.compose.components.OneUiContainedButton
+import dev.oneuiproject.oneui.compose.components.OneUiIcon
+import dev.oneuiproject.oneui.compose.components.OneUiIconButton
+import dev.oneuiproject.oneui.compose.components.OneUiLinearProgress
+import dev.oneuiproject.oneui.compose.components.OneUiListRow
+import dev.oneuiproject.oneui.compose.components.OneUiNavItem
+import dev.oneuiproject.oneui.compose.components.OneUiNeutralButton
+import dev.oneuiproject.oneui.compose.components.OneUiSeparator
+import dev.oneuiproject.oneui.compose.components.OneUiTextButton
+import dev.oneuiproject.oneui.compose.components.OneUiTopAppBar
+import dev.oneuiproject.oneui.compose.theme.LocalOneUiPalette
+import dev.oneuiproject.oneui.compose.theme.OneUiTheme
+import dev.oneuiproject.oneui.compose.theme.OneUiTypography
+import dev.oneuiproject.oneui.layout.compat.Sesl9ToolbarCompatibility
 import eu.atticllabs.payload.data.UserSettings
 import eu.atticllabs.payload.net.PayloadEngine
 import eu.atticllabs.payload.net.PeerDevice
 import eu.atticllabs.payload.net.ReceivedItem
 import eu.atticllabs.payload.nfc.NfcTapSender
 import eu.atticllabs.payload.service.PayloadForegroundService
+import eu.atticllabs.payload.ui.MaterialMainAppScreen
 import eu.atticllabs.payload.ui.SettingsScreen
-import eu.atticllabs.payload.ui.theme.OneUiCard
-import eu.atticllabs.payload.ui.theme.OneUiGlassReflectionBrush
-import eu.atticllabs.payload.ui.theme.OneUiPillShape
-import eu.atticllabs.payload.ui.theme.OneUiTileBlue
-import eu.atticllabs.payload.ui.theme.OneUiTileCyan
-import eu.atticllabs.payload.ui.theme.OneUiTileGreen
-import eu.atticllabs.payload.ui.theme.OneUiTileIndigo
-import eu.atticllabs.payload.ui.theme.OneUiTileRose
-import eu.atticllabs.payload.ui.theme.OneUiTileShape
-import eu.atticllabs.payload.ui.theme.OneUiTileTeal
-import eu.atticllabs.payload.ui.theme.PayloadTheme
+import eu.atticllabs.payload.ui.theme.PayloadMaterialTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,11 +92,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-enum class ScreenTab(val label: String) {
-    SHARE("Share"),
-    RECENTS("Recents"),
-    SETTINGS("Settings")
-}
+const val TAB_SHARE = 1
+const val TAB_RECENTS = 2
+const val TAB_SETTINGS = 3
 
 sealed interface UpdateResult {
     data class Available(val latestVersion: String, val downloadUrl: String) : UpdateResult
@@ -116,7 +145,7 @@ object UpdateChecker {
                         if (isNewerVersion(tagName, currentVersion)) {
                             return@withContext UpdateResult.Available(
                                 latestVersion = tagName,
-                                downloadUrl = "https://github.com/cv-rf/payload/releases"
+                                downloadUrl = "https://github.com/cv-rf/payload/releases",
                             )
                         }
                     }
@@ -145,11 +174,12 @@ object UpdateChecker {
     }
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
 
     private var nfcTapSender: NfcTapSender? = null
     private var sharedUris = mutableStateOf<List<Uri>>(emptyList())
     private var sharedUrl = mutableStateOf<String?>(null)
+    private val selectedTab = mutableIntStateOf(TAB_SHARE)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -160,8 +190,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_SELECTED_TAB, selectedTab.intValue)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            selectedTab.intValue = savedInstanceState.getInt(KEY_SELECTED_TAB, TAB_SHARE)
+        }
         enableEdgeToEdge()
 
         UserSettings.init(this)
@@ -185,22 +223,94 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        setContent {
-            val oneUiThemeEnabled by UserSettings.oneUiThemeEnabled.collectAsState()
-            PayloadTheme(darkTheme = true, oneUiTheme = oneUiThemeEnabled) {
-                MainAppScreen(
-                    sharedUrl = sharedUrl.value,
-                    sharedUris = sharedUris.value,
-                    onClearShared = {
-                        sharedUrl.value = null
-                        sharedUris.value = emptyList()
-                    },
-                    onSelectFiles = { uris ->
-                        sharedUris.value = uris
+        val navItems = listOf(
+            OneUiNavItem(TAB_SHARE, "Share", OneUiIconR.drawable.ic_oui_share_outline),
+            OneUiNavItem(TAB_RECENTS, "Recents", OneUiIconR.drawable.ic_oui_download),
+            OneUiNavItem(TAB_SETTINGS, "Settings", OneUiIconR.drawable.ic_oui_settings_outline),
+        )
+
+        val coordinator = CoordinatorLayout(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+        }
+        val bottomNav = LayoutInflater.from(this)
+            .inflate(OneUiComposeR.layout.oneui_compose_floating_bottom_nav, coordinator, false) as BottomNavigationView
+        navItems.forEachIndexed { idx, item ->
+            bottomNav.menu.add(Menu.NONE, item.id, idx, item.title)
+                .setIcon(item.iconRes)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        }
+        bottomNav.selectedItemId = selectedTab.intValue
+        bottomNav.setOnItemSelectedListener { menuItem ->
+            selectedTab.intValue = menuItem.itemId
+            true
+        }
+
+        val composeView = ComposeView(this).apply {
+            layoutParams = CoordinatorLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            )
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                val oneUiEnabled by UserSettings.oneUiThemeEnabled.collectAsState()
+                val activeId = selectedTab.intValue
+                LaunchedEffect(activeId) {
+                    if (bottomNav.selectedItemId != activeId) {
+                        bottomNav.selectedItemId = activeId
                     }
-                )
+                }
+                LaunchedEffect(oneUiEnabled) {
+                    val floatingHost = (bottomNav.parent as? View) ?: bottomNav
+                    floatingHost.visibility = if (oneUiEnabled) View.VISIBLE else View.GONE
+                }
+
+                if (oneUiEnabled) {
+                    OneUiTheme(darkTheme = isSystemInDarkTheme()) {
+                        MainAppScreen(
+                            selectedTab = activeId,
+                            sharedUrl = sharedUrl.value,
+                            sharedUris = sharedUris.value,
+                            onClearShared = {
+                                sharedUrl.value = null
+                                sharedUris.value = emptyList()
+                            },
+                            onSelectFiles = { uris ->
+                                sharedUris.value = uris
+                            },
+                        )
+                    }
+                } else {
+                    PayloadMaterialTheme(darkTheme = isSystemInDarkTheme()) {
+                        MaterialMainAppScreen(
+                            selectedTab = activeId,
+                            onSelectTab = { selectedTab.intValue = it },
+                            sharedUrl = sharedUrl.value,
+                            sharedUris = sharedUris.value,
+                            onClearShared = {
+                                sharedUrl.value = null
+                                sharedUris.value = emptyList()
+                            },
+                            onSelectFiles = { uris ->
+                                sharedUris.value = uris
+                            },
+                            onOpenReceivedItem = ::openReceivedItem,
+                        )
+                    }
+                }
             }
         }
+        coordinator.addView(composeView)
+        Sesl9ToolbarCompatibility.installFloatingBottomBar(
+            coordinator = coordinator,
+            bottomBar = bottomNav,
+            applyNavigationBarInsets = true,
+        )
+        val initialFloatingHost = (bottomNav.parent as? View) ?: bottomNav
+        initialFloatingHost.visibility = if (UserSettings.oneUiThemeEnabled.value) View.VISIBLE else View.GONE
+        setContentView(coordinator)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -266,24 +376,32 @@ class MainActivity : ComponentActivity() {
     private fun startPayloadService() {
         try {
             startForegroundService(Intent(this, PayloadForegroundService::class.java))
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             // Ignore if service fails to start
         }
+    }
+
+    private companion object {
+        private const val KEY_SELECTED_TAB = "selected_tab"
     }
 }
 
 @Composable
 fun MainAppScreen(
+    selectedTab: Int,
     sharedUrl: String?,
     sharedUris: List<Uri>,
     onClearShared: () -> Unit,
-    onSelectFiles: (List<Uri>) -> Unit
+    onSelectFiles: (List<Uri>) -> Unit,
 ) {
-    var selectedTab by remember { mutableStateOf(ScreenTab.SHARE) }
-    var selectedPeerForPicker by remember { mutableStateOf<PeerDevice?>(null) }
+    val palette = LocalOneUiPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val oneUiThemeEnabled by UserSettings.oneUiThemeEnabled.collectAsState()
+
+    var selectedPeerForPicker by remember { mutableStateOf<PeerDevice?>(null) }
+    var isCheckingUpdate by remember { mutableStateOf(false) }
+    var availableUpdate by remember { mutableStateOf<UpdateResult.Available?>(null) }
+    val receivedItems by PayloadEngine.receivedItems.collectAsState()
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -307,60 +425,118 @@ fun MainAppScreen(
         }
     }
 
-    Scaffold(
-        floatingActionButton = {
-            if (selectedTab == ScreenTab.SHARE) {
-                ExtendedFloatingActionButton(
-                    onClick = {
-                        selectedPeerForPicker = null
-                        filePickerLauncher.launch(arrayOf("*/*"))
-                    },
-                    icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-                    text = { Text("Send files") },
-                    shape = if (oneUiThemeEnabled) OneUiPillShape else RoundedCornerShape(16.dp),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+    availableUpdate?.let { update ->
+        OneUiAlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            title = "Update Available",
+            message = "A new version (v${update.latestVersion}) of Payload is available on GitHub.",
+            confirmLabel = "Download",
+            onConfirm = {
+                availableUpdate = null
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+                context.startActivity(intent)
+            },
+            dismissLabel = "Later",
+            onDismiss = { availableUpdate = null },
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(palette.bg),
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            val (topTitle, topSubtitle) = when (selectedTab) {
+                TAB_RECENTS -> "Recents" to "All received files and web links"
+                TAB_SETTINGS -> "Settings" to "Transfers, visibility & layout"
+                else -> "Payload" to "Fast local file & link transfer via Wi-Fi & NFC"
             }
-        },
-        bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
-            ) {
-                NavigationBarItem(
-                    selected = selectedTab == ScreenTab.SHARE,
-                    onClick = { selectedTab = ScreenTab.SHARE },
-                    icon = { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null) },
-                    label = { Text("Share") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == ScreenTab.RECENTS,
-                    onClick = { selectedTab = ScreenTab.RECENTS },
-                    icon = { Icon(Icons.Default.Info, contentDescription = null) },
-                    label = { Text("Recents") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == ScreenTab.SETTINGS,
-                    onClick = { selectedTab = ScreenTab.SETTINGS },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = null) },
-                    label = { Text("Settings") }
-                )
-            }
-        }
-    ) { innerPadding ->
-        Box(modifier = Modifier.padding(innerPadding)) {
-            when (selectedTab) {
-                ScreenTab.SHARE -> ShareTabScreen(
-                    sharedUrl = sharedUrl,
-                    sharedUris = sharedUris,
-                    onClearShared = onClearShared,
-                    onPickFilesForPeer = { peer ->
-                        selectedPeerForPicker = peer
-                        filePickerLauncher.launch(arrayOf("*/*"))
+
+            OneUiTopAppBar(
+                title = topTitle,
+                subtitle = topSubtitle,
+                actions = {
+                    if (selectedTab == TAB_SHARE) {
+                        if (isCheckingUpdate) {
+                            OneUiCircularProgress(
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .size(28.dp),
+                            )
+                        } else {
+                            OneUiIconButton(
+                                onClick = {
+                                    scope.launch {
+                                        isCheckingUpdate = true
+                                        when (val res = UpdateChecker.checkForUpdates()) {
+                                            is UpdateResult.Available -> availableUpdate = res
+                                            is UpdateResult.UpToDate -> {
+                                                Toast.makeText(
+                                                    context,
+                                                    "You're on the latest version (v${BuildConfig.VERSION_NAME})",
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                            is UpdateResult.Error -> {
+                                                Toast.makeText(
+                                                    context,
+                                                    "Update check failed: ${res.message}",
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
+                                            }
+                                        }
+                                        isCheckingUpdate = false
+                                    }
+                                },
+                            ) {
+                                OneUiIcon(
+                                    Icons.Rounded.Refresh,
+                                    contentDescription = "Check for updates",
+                                    tint = palette.textPrimary,
+                                )
+                            }
+                        }
+                    } else if (selectedTab == TAB_RECENTS && receivedItems.isNotEmpty()) {
+                        OneUiIconButton(
+                            onClick = { PayloadEngine.clearReceivedItems() },
+                        ) {
+                            OneUiIcon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = "Clear recents",
+                                tint = palette.textPrimary,
+                            )
+                        }
                     }
-                )
-                ScreenTab.RECENTS -> RecentsTabScreen()
-                ScreenTab.SETTINGS -> SettingsScreen()
+                },
+            )
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when (selectedTab) {
+                    TAB_SHARE -> ShareTabScreen(
+                        sharedUrl = sharedUrl,
+                        sharedUris = sharedUris,
+                        onClearShared = onClearShared,
+                        onPickFiles = {
+                            selectedPeerForPicker = null
+                            filePickerLauncher.launch(arrayOf("*/*"))
+                        },
+                        onPickFilesForPeer = { peer ->
+                            selectedPeerForPicker = peer
+                            filePickerLauncher.launch(arrayOf("*/*"))
+                        },
+                    )
+                    TAB_RECENTS -> RecentsTabScreen()
+                    TAB_SETTINGS -> SettingsScreen()
+                }
             }
         }
     }
@@ -371,8 +547,10 @@ fun ShareTabScreen(
     sharedUrl: String?,
     sharedUris: List<Uri>,
     onClearShared: () -> Unit,
-    onPickFilesForPeer: (PeerDevice) -> Unit
+    onPickFiles: () -> Unit,
+    onPickFilesForPeer: (PeerDevice) -> Unit,
 ) {
+    val palette = LocalOneUiPalette.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -381,356 +559,189 @@ fun ShareTabScreen(
     val transferProgress by PayloadEngine.transferProgress.collectAsState()
     val receivedItems by PayloadEngine.receivedItems.collectAsState()
 
-    val oneUiThemeEnabled by UserSettings.oneUiThemeEnabled.collectAsState()
     val showRecents by UserSettings.showRecents.collectAsState()
     val showNearbyDevices by UserSettings.showNearbyDevices.collectAsState()
     val showDeviceDetails by UserSettings.showDeviceDetails.collectAsState()
 
-    var isCheckingUpdate by remember { mutableStateOf(false) }
-    var availableUpdate by remember { mutableStateOf<UpdateResult.Available?>(null) }
-
-    // Update Available Dialog
-    availableUpdate?.let { update ->
-        AlertDialog(
-            onDismissRequest = { availableUpdate = null },
-            title = { Text("Update Available") },
-            text = { Text("A new version (v${update.latestVersion}) of Payload is available on GitHub.") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        availableUpdate = null
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
-                        context.startActivity(intent)
-                    }
-                ) {
-                    Text("Download")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { availableUpdate = null }) {
-                    Text("Later")
-                }
-            }
-        )
-    }
-
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // One UI 6/7 Spacious Expanded Top Header Container with Glass Shine
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .then(
-                    if (oneUiThemeEnabled) {
-                        Modifier.background(OneUiGlassReflectionBrush)
-                    } else Modifier
-                )
-                .padding(horizontal = 24.dp, vertical = 24.dp)
+        OneUiBlurRevealText(
+            text = "Ready to Share",
+            style = OneUiTypography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+            color = palette.textPrimary,
+        )
+
+        OneUiContainedButton(
+            onClick = onPickFiles,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Payload",
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = if (oneUiThemeEnabled) 36.sp else 30.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    IconButton(
-                        onClick = {
-                            scope.launch {
-                                isCheckingUpdate = true
-                                when (val res = UpdateChecker.checkForUpdates()) {
-                                    is UpdateResult.Available -> {
-                                        availableUpdate = res
-                                    }
-                                    is UpdateResult.UpToDate -> {
-                                        Toast.makeText(context, "You're on the latest version (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
-                                    }
-                                    is UpdateResult.Error -> {
-                                        Toast.makeText(context, "Update check failed: ${res.message}", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                                isCheckingUpdate = false
-                            }
-                        }
-                    ) {
-                        if (isCheckingUpdate) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Check for updates",
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Fast local file & link transfer via Wi-Fi & NFC",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            OneUiIcon(Icons.Rounded.Share, contentDescription = null)
+            Text("Send files")
         }
 
-        // Main Status Card
         if (showDeviceDetails) {
-            OneUiCard(isOneUi = oneUiThemeEnabled) {
-                Column {
-                    ListItem(
-                        headlineContent = { Text("Ready to receive", style = MaterialTheme.typography.titleMedium) },
-                        supportingContent = {
-                            val visMode = UserSettings.getEffectiveVisibilityMode()
-                            Text("NFC tap & Wi-Fi transfer ready · ${visMode.label}")
-                        },
-                        leadingContent = {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(OneUiTileShape)
-                                    .background(OneUiTileBlue),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(start = 72.dp, end = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    ListItem(
-                        headlineContent = { Text("Device name", style = MaterialTheme.typography.titleMedium) },
-                        supportingContent = { Text(PayloadEngine.deviceName) },
-                        leadingContent = {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(OneUiTileShape)
-                                    .background(OneUiTileCyan),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.Phone, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                    )
-                    HorizontalDivider(modifier = Modifier.padding(start = 72.dp, end = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    ListItem(
-                        headlineContent = { Text("Local address", style = MaterialTheme.typography.titleMedium) },
-                        supportingContent = { Text(endpoint ?: "Connecting...") },
-                        leadingContent = {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(OneUiTileShape)
-                                    .background(OneUiTileIndigo),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                            }
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                    )
-                }
-            }
-        }
-
-        // Shared Pending Items Banner
-        AnimatedVisibility(visible = sharedUrl != null || sharedUris.isNotEmpty()) {
-            OneUiCard(isOneUi = oneUiThemeEnabled) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Ready to share:", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                        if (sharedUrl != null) {
-                            Text(sharedUrl, maxLines = 1, style = MaterialTheme.typography.bodySmall)
-                        }
-                        if (sharedUris.isNotEmpty()) {
-                            Text("${sharedUris.size} files selected", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    TextButton(onClick = onClearShared) {
-                        Text("Clear")
-                    }
-                }
-            }
-        }
-
-        // Ongoing Transfer Progress Indicator
-        transferProgress?.let { progress ->
-            OneUiCard(isOneUi = oneUiThemeEnabled) {
-                Column(modifier = Modifier.padding(20.dp)) {
-                    Text(
-                        text = if (progress.isSending) "Sending ${progress.fileName}..." else "Receiving ${progress.fileName}...",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    LinearProgressIndicator(
-                        progress = { progress.fraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 8.dp)
-                    )
-                    Text(
-                        text = "${(progress.fraction * 100).toInt()}% (${progress.itemIndex}/${progress.totalItems})",
-                        style = MaterialTheme.typography.labelSmall
-                    )
-                }
-            }
-        }
-
-        // Received Section (Preview on Main Screen)
-        if (showRecents && receivedItems.isNotEmpty()) {
-            Column {
-                Text(
-                    text = "RECENT TRANSFERS",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 14.dp, bottom = 8.dp)
+            OneUiSeparator("Device Status")
+            OneUiCard {
+                val visMode = UserSettings.getEffectiveVisibilityMode()
+                OneUiListRow(
+                    title = "Ready to receive",
+                    subtitle = "NFC tap & Wi-Fi transfer ready · ${visMode.label}",
+                    showBottomDivider = true,
                 )
-                OneUiCard(isOneUi = oneUiThemeEnabled) {
-                    Column {
-                        receivedItems.take(3).forEachIndexed { index, item ->
-                            ListItem(
-                                modifier = Modifier.clickable { openReceivedItem(context, item) },
-                                headlineContent = {
-                                    when (item) {
-                                        is ReceivedItem.Url -> Text(item.url, maxLines = 1)
-                                        is ReceivedItem.File -> Text(item.fileName, maxLines = 1)
-                                    }
-                                },
-                                supportingContent = {
-                                    when (item) {
-                                        is ReceivedItem.Url -> Text("Tap to open link")
-                                        is ReceivedItem.File -> Text("Downloads/Payload · Tap to open")
-                                    }
-                                },
-                                leadingContent = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(OneUiTileShape)
-                                            .background(if (item is ReceivedItem.Url) OneUiTileIndigo else OneUiTileRose),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = if (item is ReceivedItem.Url) Icons.Default.Share else Icons.Default.Info,
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
-                                },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                OneUiListRow(
+                    title = "Device name",
+                    subtitle = PayloadEngine.deviceName,
+                    showBottomDivider = true,
+                )
+                OneUiListRow(
+                    title = "Local address",
+                    subtitle = endpoint ?: "Connecting...",
+                )
+            }
+        }
+
+        AnimatedVisibility(visible = sharedUrl != null || sharedUris.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OneUiSeparator("Queued to Share")
+                OneUiCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text(
+                                text = "Ready to share",
+                                style = OneUiTypography.titleMedium,
+                                color = palette.accent,
                             )
-                            if (index < minOf(3, receivedItems.size) - 1) {
-                                HorizontalDivider(modifier = Modifier.padding(start = 72.dp, end = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            if (sharedUrl != null) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = sharedUrl,
+                                    maxLines = 1,
+                                    style = OneUiTypography.bodySmall,
+                                    color = palette.textSecondary,
+                                )
                             }
+                            if (sharedUris.isNotEmpty()) {
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = "${sharedUris.size} files selected",
+                                    style = OneUiTypography.bodySmall,
+                                    color = palette.textSecondary,
+                                )
+                            }
+                        }
+                        OneUiTextButton(onClick = onClearShared) {
+                            Text("Clear")
                         }
                     }
                 }
             }
         }
 
-        // Nearby Devices Section
-        if (showNearbyDevices) {
-            Column {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 14.dp, end = 6.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "NEARBY DEVICES",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+        transferProgress?.let { progress ->
+            OneUiSeparator("Transfer in Progress")
+            OneUiCard {
+                Text(
+                    text = if (progress.isSending) {
+                        "Sending ${progress.fileName}..."
+                    } else {
+                        "Receiving ${progress.fileName}..."
+                    },
+                    style = OneUiTypography.titleMedium,
+                    color = palette.textPrimary,
+                )
+                Spacer(Modifier.height(10.dp))
+                OneUiLinearProgress(progress = { progress.fraction })
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = "${(progress.fraction * 100).toInt()}% (${progress.itemIndex}/${progress.totalItems})",
+                    style = OneUiTypography.bodySmall,
+                    color = palette.textSecondary,
+                )
+            }
+        }
+
+        if (showRecents && receivedItems.isNotEmpty()) {
+            OneUiSeparator("Recent Transfers")
+            OneUiCard {
+                val preview = receivedItems.take(3)
+                preview.forEachIndexed { index, item ->
+                    OneUiListRow(
+                        title = when (item) {
+                            is ReceivedItem.Url -> item.url
+                            is ReceivedItem.File -> item.fileName
+                        },
+                        subtitle = when (item) {
+                            is ReceivedItem.Url -> "Web Link · Tap to open"
+                            is ReceivedItem.File -> "Downloads/Payload · Tap to open"
+                        },
+                        showBottomDivider = index < preview.lastIndex,
+                        onClick = { openReceivedItem(context, item) },
                     )
-                    if (peers.isNotEmpty()) {
+                }
+            }
+        }
+
+        if (showNearbyDevices) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OneUiSeparator(
+                    title = "Nearby Devices",
+                    modifier = Modifier.weight(1f),
+                )
+                if (peers.isNotEmpty()) {
+                    Text(
+                        text = "${peers.size} found",
+                        style = OneUiTypography.bodySmall,
+                        color = palette.textSecondary,
+                        modifier = Modifier.padding(end = 16.dp),
+                    )
+                }
+            }
+
+            if (peers.isEmpty()) {
+                OneUiCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        OneUiCircularProgress(modifier = Modifier.size(32.dp))
                         Text(
-                            text = "${peers.size} found",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Searching for devices via Wi-Fi and Bluetooth...",
+                            style = OneUiTypography.bodyMedium,
+                            color = palette.textSecondary,
                         )
                     }
                 }
-
-                if (peers.isEmpty()) {
-                    OneUiCard(isOneUi = oneUiThemeEnabled) {
-                        Row(
-                            modifier = Modifier.padding(20.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(22.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = "Searching for devices via Wi-Fi and Bluetooth...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                } else {
-                    OneUiCard(isOneUi = oneUiThemeEnabled) {
-                        Column {
-                            peers.values.forEachIndexed { index, peer ->
-                                ListItem(
-                                    modifier = Modifier.clickable {
-                                        scope.launch {
-                                            if (sharedUrl != null) {
-                                                PayloadEngine.sendUrlToPeer(peer, sharedUrl)
-                                            } else if (sharedUris.isNotEmpty()) {
-                                                PayloadEngine.sendFilesToPeer(context, peer, sharedUris)
-                                            } else {
-                                                onPickFilesForPeer(peer)
-                                            }
-                                        }
-                                    },
-                                    headlineContent = { Text(peer.serviceName, style = MaterialTheme.typography.titleMedium) },
-                                    supportingContent = { Text(peer.subtitle) },
-                                    leadingContent = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .clip(OneUiTileShape)
-                                                .background(OneUiTileGreen),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Default.Phone, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                                        }
-                                    },
-                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                                )
-                                if (index < peers.size - 1) {
-                                    HorizontalDivider(modifier = Modifier.padding(start = 72.dp, end = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            } else {
+                OneUiCard {
+                    val peerList = peers.values.toList()
+                    peerList.forEachIndexed { index, peer ->
+                        OneUiListRow(
+                            title = peer.serviceName,
+                            subtitle = peer.subtitle,
+                            showBottomDivider = index < peerList.lastIndex,
+                            onClick = {
+                                scope.launch {
+                                    if (sharedUrl != null) {
+                                        PayloadEngine.sendUrlToPeer(peer, sharedUrl)
+                                    } else if (sharedUris.isNotEmpty()) {
+                                        PayloadEngine.sendFilesToPeer(context, peer, sharedUris)
+                                    } else {
+                                        onPickFilesForPeer(peer)
+                                    }
                                 }
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }
@@ -740,125 +751,67 @@ fun ShareTabScreen(
 
 @Composable
 fun RecentsTabScreen() {
+    val palette = LocalOneUiPalette.current
     val context = LocalContext.current
     val receivedItems by PayloadEngine.receivedItems.collectAsState()
-    val oneUiThemeEnabled by UserSettings.oneUiThemeEnabled.collectAsState()
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // One UI Expanded Top Header for Recents
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .then(
-                    if (oneUiThemeEnabled) {
-                        Modifier.background(OneUiGlassReflectionBrush)
-                    } else Modifier
-                )
-                .padding(horizontal = 24.dp, vertical = 24.dp)
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Recents",
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = if (oneUiThemeEnabled) 36.sp else 30.sp
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
-                    if (receivedItems.isNotEmpty()) {
-                        TextButton(
-                            onClick = { PayloadEngine.clearReceivedItems() },
-                            shape = if (oneUiThemeEnabled) OneUiPillShape else RoundedCornerShape(12.dp)
-                        ) {
-                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text("Clear")
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "All received files and web links",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
         if (receivedItems.isEmpty()) {
-            OneUiCard(isOneUi = oneUiThemeEnabled) {
+            OneUiCard {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(36.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(vertical = 24.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "No recent transfers yet",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = OneUiTypography.bodyLarge,
+                        color = palette.textSecondary,
                     )
                 }
             }
         } else {
-            OneUiCard(isOneUi = oneUiThemeEnabled) {
-                Column {
-                    receivedItems.forEachIndexed { index, item ->
-                        ListItem(
-                            modifier = Modifier.clickable { openReceivedItem(context, item) },
-                            headlineContent = {
-                                when (item) {
-                                    is ReceivedItem.Url -> Text(item.url, maxLines = 1)
-                                    is ReceivedItem.File -> Text(item.fileName, maxLines = 1)
-                                }
-                            },
-                            supportingContent = {
-                                when (item) {
-                                    is ReceivedItem.Url -> Text("Web Link · Tap to open")
-                                    is ReceivedItem.File -> Text("File in Downloads/Payload · Tap to open")
-                                }
-                            },
-                            leadingContent = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(OneUiTileShape)
-                                        .background(if (item is ReceivedItem.Url) OneUiTileIndigo else OneUiTileRose),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (item is ReceivedItem.Url) Icons.Default.Share else Icons.Default.Info,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                        )
-                        if (index < receivedItems.size - 1) {
-                            HorizontalDivider(modifier = Modifier.padding(start = 72.dp, end = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        }
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OneUiSeparator(
+                    title = "Received Items (${receivedItems.size})",
+                    modifier = Modifier.weight(1f),
+                )
+                OneUiNeutralButton(
+                    onClick = { PayloadEngine.clearReceivedItems() },
+                ) {
+                    Text("Clear all")
+                }
+            }
+
+            OneUiCard {
+                receivedItems.forEachIndexed { index, item ->
+                    OneUiListRow(
+                        title = when (item) {
+                            is ReceivedItem.Url -> item.url
+                            is ReceivedItem.File -> item.fileName
+                        },
+                        subtitle = when (item) {
+                            is ReceivedItem.Url -> "Web Link · Tap to open"
+                            is ReceivedItem.File -> "File in Downloads/Payload · Tap to open"
+                        },
+                        showBottomDivider = index < receivedItems.lastIndex,
+                        onClick = { openReceivedItem(context, item) },
+                    )
                 }
             }
         }
     }
 }
 
-private fun openReceivedItem(context: android.content.Context, item: ReceivedItem) {
+private fun openReceivedItem(context: Context, item: ReceivedItem) {
     try {
         when (item) {
             is ReceivedItem.Url -> {
