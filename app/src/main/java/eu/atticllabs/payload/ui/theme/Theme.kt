@@ -1,22 +1,83 @@
 package eu.atticllabs.payload.ui.theme
 
 import android.os.Build
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-val OneUiCardShape = RoundedCornerShape(26.dp)
+// Authentic Samsung One UI 6 / 7 Shape Tokens
+val OneUiCardShape = RoundedCornerShape(28.dp)
+val OneUiTileShape = RoundedCornerShape(14.dp)
 val OneUiPillShape = RoundedCornerShape(50)
 val OneUiBadgeShape = CircleShape
+
+// Top White Glass Reflection Highlight Overlay (One UI 6 / 7 Glass Reflection Effect)
+val OneUiGlassReflectionBrush = Brush.verticalGradient(
+    listOf(
+        Color.White.copy(alpha = 0.16f),
+        Color.White.copy(alpha = 0.04f),
+        Color.Transparent
+    )
+)
+
+@Composable
+fun OneUiCard(
+    modifier: Modifier = Modifier,
+    isOneUi: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val cardShape = if (isOneUi) OneUiCardShape else RoundedCornerShape(20.dp)
+    val cardBg = MaterialTheme.colorScheme.surfaceVariant
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(cardBg)
+            .then(
+                if (isOneUi) {
+                    Modifier.border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+                        shape = cardShape
+                    )
+                } else Modifier
+            )
+    ) {
+        // One UI 6/7 Top White Glass Reflection Overlay
+        if (isOneUi) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .background(OneUiGlassReflectionBrush)
+            )
+        }
+
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
 
 private val OneUiDarkColorScheme = darkColorScheme(
     primary = OneUiBlueDark,

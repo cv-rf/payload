@@ -10,17 +10,28 @@ val Purple40 = Color(0xFF6650a4)
 val PurpleGrey40 = Color(0xFF625b71)
 val Pink40 = Color(0xFF7D5260)
 
-// Authentic Samsung One UI Color System
+// Authentic Samsung One UI 6 / 7 Color Palette
 val OneUiBlue = Color(0xFF0072DE)
 val OneUiBlueDark = Color(0xFF0381FE)
 
-val OneUiDarkBackground = Color(0xFF0A0B0E)
-val OneUiDarkSurface = Color(0xFF16181F)
-val OneUiDarkCardBorder = Color(0xFF252936)
+// Samsung One UI 6/7 Category Squircle Tile Colors
+val OneUiTileBlue = Color(0xFF0072DE)
+val OneUiTileTeal = Color(0xFF00A896)
+val OneUiTileIndigo = Color(0xFF5F52E0)
+val OneUiTileOrange = Color(0xFFF39C12)
+val OneUiTilePurple = Color(0xFF8E44AD)
+val OneUiTileGreen = Color(0xFF27AE60)
+val OneUiTileCyan = Color(0xFF00A8E8)
+val OneUiTileRose = Color(0xFFE74C3C)
 
-val OneUiLightBackground = Color(0xFFF3F4F8)
+// One UI Background & Card Colors
+val OneUiDarkBackground = Color(0xFF08090C)
+val OneUiDarkSurface = Color(0xFF14161E)
+val OneUiDarkCardBorder = Color(0xFF242734)
+
+val OneUiLightBackground = Color(0xFFF2F3F7)
 val OneUiLightSurface = Color(0xFFFFFFFF)
-val OneUiLightCardBorder = Color(0xFFE4E7F0)
+val OneUiLightCardBorder = Color(0xFFE2E5EE)
 
 val OneUiDarkTextPrimary = Color(0xFFF5F7FA)
 val OneUiDarkTextSecondary = Color(0xFF9EA7B8)

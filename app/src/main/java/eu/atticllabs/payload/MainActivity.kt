@@ -12,16 +12,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Phone
@@ -45,8 +42,16 @@ import eu.atticllabs.payload.net.ReceivedItem
 import eu.atticllabs.payload.nfc.NfcTapSender
 import eu.atticllabs.payload.service.PayloadForegroundService
 import eu.atticllabs.payload.ui.SettingsScreen
-import eu.atticllabs.payload.ui.theme.OneUiCardShape
+import eu.atticllabs.payload.ui.theme.OneUiCard
+import eu.atticllabs.payload.ui.theme.OneUiGlassReflectionBrush
 import eu.atticllabs.payload.ui.theme.OneUiPillShape
+import eu.atticllabs.payload.ui.theme.OneUiTileBlue
+import eu.atticllabs.payload.ui.theme.OneUiTileCyan
+import eu.atticllabs.payload.ui.theme.OneUiTileGreen
+import eu.atticllabs.payload.ui.theme.OneUiTileIndigo
+import eu.atticllabs.payload.ui.theme.OneUiTileRose
+import eu.atticllabs.payload.ui.theme.OneUiTileShape
+import eu.atticllabs.payload.ui.theme.OneUiTileTeal
 import eu.atticllabs.payload.ui.theme.PayloadTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -384,8 +389,6 @@ fun ShareTabScreen(
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<UpdateResult.Available?>(null) }
 
-    val cardShape = if (oneUiThemeEnabled) OneUiCardShape else RoundedCornerShape(16.dp)
-
     // Update Available Dialog
     availableUpdate?.let { update ->
         AlertDialog(
@@ -418,80 +421,78 @@ fun ShareTabScreen(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // One UI Spacious Top Header
-        Column(
+        // One UI 6/7 Spacious Expanded Top Header Container with Glass Shine
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 16.dp, bottom = 4.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Payload",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = if (oneUiThemeEnabled) 34.sp else 30.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onBackground
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(
+                    if (oneUiThemeEnabled) {
+                        Modifier.background(OneUiGlassReflectionBrush)
+                    } else Modifier
                 )
-                IconButton(
-                    onClick = {
-                        scope.launch {
-                            isCheckingUpdate = true
-                            when (val res = UpdateChecker.checkForUpdates()) {
-                                is UpdateResult.Available -> {
-                                    availableUpdate = res
+                .padding(horizontal = 24.dp, vertical = 24.dp)
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Payload",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = if (oneUiThemeEnabled) 36.sp else 30.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    IconButton(
+                        onClick = {
+                            scope.launch {
+                                isCheckingUpdate = true
+                                when (val res = UpdateChecker.checkForUpdates()) {
+                                    is UpdateResult.Available -> {
+                                        availableUpdate = res
+                                    }
+                                    is UpdateResult.UpToDate -> {
+                                        Toast.makeText(context, "You're on the latest version (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
+                                    }
+                                    is UpdateResult.Error -> {
+                                        Toast.makeText(context, "Update check failed: ${res.message}", Toast.LENGTH_SHORT).show()
+                                    }
                                 }
-                                is UpdateResult.UpToDate -> {
-                                    Toast.makeText(context, "You're on the latest version (v${BuildConfig.VERSION_NAME})", Toast.LENGTH_SHORT).show()
-                                }
-                                is UpdateResult.Error -> {
-                                    Toast.makeText(context, "Update check failed: ${res.message}", Toast.LENGTH_SHORT).show()
-                                }
+                                isCheckingUpdate = false
                             }
-                            isCheckingUpdate = false
+                        }
+                    ) {
+                        if (isCheckingUpdate) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Check for updates",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
-                ) {
-                    if (isCheckingUpdate) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = "Check for updates",
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
                 }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Fast local file & link transfer via Wi-Fi & NFC",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Text(
-                text = "Fast local file & link transfer via Wi-Fi & NFC",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
 
         // Main Status Card
         if (showDeviceDetails) {
-            Card(
-                shape = cardShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(
-                        if (oneUiThemeEnabled) {
-                            Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f), cardShape)
-                        } else Modifier
-                    )
-            ) {
+            OneUiCard(isOneUi = oneUiThemeEnabled) {
                 Column {
                     ListItem(
                         headlineContent = { Text("Ready to receive", style = MaterialTheme.typography.titleMedium) },
@@ -502,46 +503,46 @@ fun ShareTabScreen(
                         leadingContent = {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                    .size(40.dp)
+                                    .clip(OneUiTileShape)
+                                    .background(OneUiTileBlue),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Share, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Share, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    HorizontalDivider(modifier = Modifier.padding(start = 72.dp, end = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     ListItem(
                         headlineContent = { Text("Device name", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text(PayloadEngine.deviceName) },
                         leadingContent = {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                    .size(40.dp)
+                                    .clip(OneUiTileShape)
+                                    .background(OneUiTileCyan),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Phone, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    HorizontalDivider(modifier = Modifier.padding(start = 72.dp, end = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     ListItem(
                         headlineContent = { Text("Local address", style = MaterialTheme.typography.titleMedium) },
                         supportingContent = { Text(endpoint ?: "Connecting...") },
                         leadingContent = {
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                    .size(40.dp)
+                                    .clip(OneUiTileShape)
+                                    .background(OneUiTileIndigo),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Icon(Icons.Default.Info, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                             }
                         },
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -552,31 +553,25 @@ fun ShareTabScreen(
 
         // Shared Pending Items Banner
         AnimatedVisibility(visible = sharedUrl != null || sharedUris.isNotEmpty()) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                ),
-                shape = cardShape,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            OneUiCard(isOneUi = oneUiThemeEnabled) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(20.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Ready to share:", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("Ready to share:", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                         if (sharedUrl != null) {
-                            Text(sharedUrl, maxLines = 1, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text(sharedUrl, maxLines = 1, style = MaterialTheme.typography.bodySmall)
                         }
                         if (sharedUris.isNotEmpty()) {
-                            Text("${sharedUris.size} files selected", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            Text("${sharedUris.size} files selected", style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     TextButton(onClick = onClearShared) {
-                        Text("Clear", color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        Text("Clear")
                     }
                 }
             }
@@ -584,14 +579,8 @@ fun ShareTabScreen(
 
         // Ongoing Transfer Progress Indicator
         transferProgress?.let { progress ->
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                ),
-                shape = cardShape,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+            OneUiCard(isOneUi = oneUiThemeEnabled) {
+                Column(modifier = Modifier.padding(20.dp)) {
                     Text(
                         text = if (progress.isSending) "Sending ${progress.fileName}..." else "Receiving ${progress.fileName}...",
                         style = MaterialTheme.typography.bodyMedium
@@ -617,13 +606,9 @@ fun ShareTabScreen(
                     text = "RECENT TRANSFERS",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 12.dp, bottom = 8.dp)
+                    modifier = Modifier.padding(start = 14.dp, bottom = 8.dp)
                 )
-                Card(
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+                OneUiCard(isOneUi = oneUiThemeEnabled) {
                     Column {
                         receivedItems.take(3).forEachIndexed { index, item ->
                             ListItem(
@@ -643,15 +628,15 @@ fun ShareTabScreen(
                                 leadingContent = {
                                     Box(
                                         modifier = Modifier
-                                            .size(38.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                            .size(40.dp)
+                                            .clip(OneUiTileShape)
+                                            .background(if (item is ReceivedItem.Url) OneUiTileIndigo else OneUiTileRose),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
                                             imageVector = if (item is ReceivedItem.Url) Icons.Default.Share else Icons.Default.Info,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
+                                            tint = Color.White,
                                             modifier = Modifier.size(20.dp)
                                         )
                                     }
@@ -659,7 +644,7 @@ fun ShareTabScreen(
                                 colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                             )
                             if (index < minOf(3, receivedItems.size) - 1) {
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                HorizontalDivider(modifier = Modifier.padding(start = 72.dp, end = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                             }
                         }
                     }
@@ -673,7 +658,7 @@ fun ShareTabScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 6.dp, bottom = 8.dp),
+                        .padding(start = 14.dp, end = 6.dp, bottom = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -692,13 +677,7 @@ fun ShareTabScreen(
                 }
 
                 if (peers.isEmpty()) {
-                    Card(
-                        shape = cardShape,
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    OneUiCard(isOneUi = oneUiThemeEnabled) {
                         Row(
                             modifier = Modifier.padding(20.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -717,11 +696,7 @@ fun ShareTabScreen(
                         }
                     }
                 } else {
-                    Card(
-                        shape = cardShape,
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
+                    OneUiCard(isOneUi = oneUiThemeEnabled) {
                         Column {
                             peers.values.forEachIndexed { index, peer ->
                                 ListItem(
@@ -741,18 +716,18 @@ fun ShareTabScreen(
                                     leadingContent = {
                                         Box(
                                             modifier = Modifier
-                                                .size(38.dp)
-                                                .clip(CircleShape)
-                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                                .size(40.dp)
+                                                .clip(OneUiTileShape)
+                                                .background(OneUiTileGreen),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Icon(Icons.Default.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                            Icon(Icons.Default.Phone, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
                                         }
                                     },
                                     colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                                 )
                                 if (index < peers.size - 1) {
-                                    HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                    HorizontalDivider(modifier = Modifier.padding(start = 72.dp, end = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                 }
                             }
                         }
@@ -769,8 +744,6 @@ fun RecentsTabScreen() {
     val receivedItems by PayloadEngine.receivedItems.collectAsState()
     val oneUiThemeEnabled by UserSettings.oneUiThemeEnabled.collectAsState()
 
-    val cardShape = if (oneUiThemeEnabled) OneUiCardShape else RoundedCornerShape(16.dp)
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -778,50 +751,54 @@ fun RecentsTabScreen() {
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Column(
+        // One UI Expanded Top Header for Recents
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 16.dp, bottom = 4.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Recents",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontSize = if (oneUiThemeEnabled) 34.sp else 30.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onBackground
+                .clip(RoundedCornerShape(28.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant)
+                .then(
+                    if (oneUiThemeEnabled) {
+                        Modifier.background(OneUiGlassReflectionBrush)
+                    } else Modifier
                 )
-                if (receivedItems.isNotEmpty()) {
-                    TextButton(
-                        onClick = { PayloadEngine.clearReceivedItems() },
-                        shape = if (oneUiThemeEnabled) OneUiPillShape else RoundedCornerShape(12.dp)
-                    ) {
-                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Clear")
+                .padding(horizontal = 24.dp, vertical = 24.dp)
+        ) {
+            Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Recents",
+                        style = MaterialTheme.typography.headlineLarge.copy(
+                            fontSize = if (oneUiThemeEnabled) 36.sp else 30.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    if (receivedItems.isNotEmpty()) {
+                        TextButton(
+                            onClick = { PayloadEngine.clearReceivedItems() },
+                            shape = if (oneUiThemeEnabled) OneUiPillShape else RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Clear")
+                        }
                     }
                 }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "All received files and web links",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "All received files and web links",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
 
         if (receivedItems.isEmpty()) {
-            Card(
-                shape = cardShape,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                ),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            OneUiCard(isOneUi = oneUiThemeEnabled) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -836,11 +813,7 @@ fun RecentsTabScreen() {
                 }
             }
         } else {
-            Card(
-                shape = cardShape,
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            OneUiCard(isOneUi = oneUiThemeEnabled) {
                 Column {
                     receivedItems.forEachIndexed { index, item ->
                         ListItem(
@@ -860,15 +833,15 @@ fun RecentsTabScreen() {
                             leadingContent = {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                        .size(40.dp)
+                                        .clip(OneUiTileShape)
+                                        .background(if (item is ReceivedItem.Url) OneUiTileIndigo else OneUiTileRose),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = if (item is ReceivedItem.Url) Icons.Default.Share else Icons.Default.Info,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
+                                        tint = Color.White,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -876,7 +849,7 @@ fun RecentsTabScreen() {
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                         )
                         if (index < receivedItems.size - 1) {
-                            HorizontalDivider(modifier = Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            HorizontalDivider(modifier = Modifier.padding(start = 72.dp, end = 20.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                         }
                     }
                 }
